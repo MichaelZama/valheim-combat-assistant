@@ -4,14 +4,14 @@ namespace CombatAssistant.Presentation;
 using Settings = CombatAssistant.Core.Settings;
 
 public enum ServiceStatus { Unavailable, Disabled, Suspended, Active }
-public enum FeatureStatus { Disabled, Unavailable, Suspended, DryRun, Active }
+public enum FeatureStatus { Disabled, Unavailable, Suspended, Active }
 public enum PotionStatus { Unknown, NotDetected, Ready, Cooldown, Unavailable }
 public sealed record OverlayPreferences(bool DodgeEnabled = true, bool PotionsEnabled = false);
 public sealed record PotionView(PotionStatus Status, long? DetectedCount, long? UsableCount);
 public sealed record OverlayObservation(WorldSnapshot? Snapshot = null,
     Knowledge InventoryKnown = Knowledge.Unknown, Knowledge CatalogKnown = Knowledge.Unknown,
     Knowledge ServiceAvailable = Knowledge.Unknown);
-public sealed record OverlayView(bool Visible, bool Interactive, ServiceStatus Service, bool DryRun,
+public sealed record OverlayView(bool Visible, bool Interactive, ServiceStatus Service,
     bool DodgeRequested, bool PotionsRequested, FeatureStatus Dodge, FeatureStatus Potions,
     PotionView Health, PotionView Stamina);
 
@@ -75,8 +75,8 @@ public sealed class OverlayController
             suspended ? ServiceStatus.Suspended : ServiceStatus.Active;
         FeatureStatus Feature(bool requested, bool capable) => !requested || !settings.Enabled ? FeatureStatus.Disabled :
             !serviceReady || !capable ? FeatureStatus.Unavailable : suspended ? FeatureStatus.Suspended :
-            settings.DryRun ? FeatureStatus.DryRun : FeatureStatus.Active;
-        return new(Visible, Interactive, service, settings.DryRun, Preferences.DodgeEnabled, Preferences.PotionsEnabled,
+            FeatureStatus.Active;
+        return new(Visible, Interactive, service, Preferences.DodgeEnabled, Preferences.PotionsEnabled,
             Feature(Preferences.DodgeEnabled, snapshot?.DodgeCapability == true),
             Feature(Preferences.PotionsEnabled, snapshot?.PotionCapability == true),
             PotionSummary.Build(observation, PotionKind.Health), PotionSummary.Build(observation, PotionKind.Stamina));

@@ -81,9 +81,6 @@ public sealed record Settings
 {
     public bool Enabled { get; init; } = true;
 
-    /// <summary>Test mode: decisions are computed and shown, but no action is ever sent to the game.</summary>
-    public bool DryRun { get; init; } = true;
-
     public bool AutoDodgeEnabled { get; init; } = true;
     public bool AutoPotionEnabled { get; init; } = true;
 

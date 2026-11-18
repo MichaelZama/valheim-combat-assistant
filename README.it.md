@@ -25,7 +25,7 @@ Combat Assistant tiene d'occhio i nemici intorno a te. Quando un colpo sta per a
 
 Preme solo gli stessi "tasti" che premeresti tu: il gioco applica tutte le sue regole, quindi senza stamina non si schiva. Non modifica vita, danni né altro.
 
-**Parte in modalità prova:** mostra cosa farebbe, ma non fa niente. Disattiva la prova quando ti fidi (vedi [Tasti](#tasti)).
+Agisce appena installata. Le pozioni funzionano subito; la schivata parte quando ha imparato i tempi (vedi [Primi passi](#primi-passi)).
 
 ## Funzioni
 
@@ -57,13 +57,12 @@ Serve solo sul tuo PC: il server e gli altri giocatori non ne hanno bisogno.
 |---|---|
 | `F8` | Accende o spegne l'assistente. |
 | `Alt sinistro` (tenuto) | Mette in pausa ogni azione automatica. |
-| `F9` | Apre il menu del pannello (le azioni si fermano). Poi: `F10` schivata sì/no, `F11` pozioni sì/no, `F7` **modalità prova sì/no**. `F9` o `Esc` per chiudere. |
+| `F9` | Apre il menu del pannello (le azioni si fermano). Poi: `F10` schivata sì/no, `F11` pozioni sì/no. `F9` o `Esc` per chiudere. |
 
 ## Primi passi
 
-1. Gioca normalmente con la prova attiva. Schiva a mano ogni tanto e lasciati attaccare: il pannello mostra l'avanzamento della calibrazione (`Schiva a mano per calibrare: 4/10`).
-2. Quando il pannello dice che la schivata è pronta, controlla che le sue decisioni abbiano senso.
-3. Premi `F9`, poi `F7` per disattivare la prova.
+1. Gioca normalmente. Schiva a mano ogni tanto e lasciati attaccare: il pannello mostra l'avanzamento della calibrazione (`Schiva a mano per calibrare: 4/10`).
+2. Quando il pannello dice `Pronto`, la schivata automatica è attiva. Puoi spegnerla quando vuoi con `F9` e poi `F10`.
 
 Ogni attacco nemico viene imparato a parte, quindi le creature nuove richiedono qualche incontro prima di essere schivate. Dettagli (in inglese) in [How it works](docs/how-it-works.md).
 
@@ -73,7 +72,6 @@ Dopo il primo avvio puoi modificare `BepInEx\config\combatassistant.valheim.clie
 
 | Impostazione | Predefinito | A cosa serve |
 |---|---|---|
-| `DryRun` | `true` | Modalità prova: mostra le decisioni, non fa niente. |
 | `HealthThreshold` | `0.30` | Beve una pozione di vita al 30% di vita o meno. |
 | `StaminaThreshold` | `0.25` | Beve una pozione di stamina al 25% di stamina o meno. |
 | `Whitelist` | idromele | Pozioni che può usare (nomi degli oggetti). |

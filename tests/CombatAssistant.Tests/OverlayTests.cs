@@ -34,35 +34,26 @@ public class OverlayTests
         var c = new OverlayController(new(true, true));
         c.SetForeground(focus);
         var s = c.ApplyContext(Samples.Snapshot(), Knowledge.Yes);
-        Assert.True(Arbiter.Decide(s, c.ApplyPreferences(Samples.Live), new()).IsNone);
+        Assert.True(Arbiter.Decide(s, c.ApplyPreferences(Samples.Defaults), new()).IsNone);
         Assert.False(c.Visible);
     }
-    [Fact] public void InteractionSuspendsBothActionsEvenWhenDryRunDisabled()
+    [Fact] public void InteractionSuspendsBothActions()
     {
         var c = new OverlayController(new(true, true));
         c.SetForeground(Knowledge.Yes); c.ToggleInteraction();
         var s = Samples.Snapshot() with { Threats = [Samples.Threat()] };
-        Assert.True(Arbiter.Decide(c.ApplyContext(s, Knowledge.Yes), c.ApplyPreferences(Samples.Live), new()).IsNone);
-        Assert.Equal(ServiceStatus.Suspended, c.Present(Known(s), Samples.Live).Service);
+        Assert.True(Arbiter.Decide(c.ApplyContext(s, Knowledge.Yes), c.ApplyPreferences(Samples.Defaults), new()).IsNone);
+        Assert.Equal(ServiceStatus.Suspended, c.Present(Known(s), Samples.Defaults).Service);
     }
     [Fact] public void IndependentSwitchesActuallyAffectPlanning()
     {
         var c = new OverlayController(); c.SetForeground(Knowledge.Yes);
         var s = Samples.Snapshot() with { Threats = [Samples.Threat()] };
-        Assert.Equal(ActionKind.Dodge, Arbiter.Decide(s, c.ApplyPreferences(Samples.Live), new()).Kind);
+        Assert.Equal(ActionKind.Dodge, Arbiter.Decide(s, c.ApplyPreferences(Samples.Defaults), new()).Kind);
         c.ToggleInteraction(); c.ToggleDodge(); c.CloseInteraction();
-        Assert.True(Arbiter.Decide(s, c.ApplyPreferences(Samples.Live), new()).IsNone);
+        Assert.True(Arbiter.Decide(s, c.ApplyPreferences(Samples.Defaults), new()).IsNone);
         c.ToggleInteraction(); c.TogglePotions(); c.CloseInteraction();
-        Assert.Equal(ActionKind.HealthPotion, Arbiter.Decide(s, c.ApplyPreferences(Samples.Live), new()).Kind);
-    }
-    [Fact] public void DryRunNeverLooksLikeOperationalAutomaticActions()
-    {
-        var c = new OverlayController(new(true, true)); c.SetForeground(Knowledge.Yes);
-        var view = c.Present(Known(), new());
-        Assert.True(view.DryRun);
-        Assert.Equal(FeatureStatus.DryRun, view.Dodge);
-        Assert.Equal(FeatureStatus.DryRun, view.Potions);
-        Assert.Equal(ServiceStatus.Active, view.Service);
+        Assert.Equal(ActionKind.HealthPotion, Arbiter.Decide(s, c.ApplyPreferences(Samples.Defaults), new()).Kind);
     }
     [Fact] public void UnverifiedServiceAndInventoryAreNotShownAsActiveOrEmpty()
     {
@@ -72,7 +63,7 @@ public class OverlayTests
         Assert.Equal(FeatureStatus.Unavailable, view.Dodge);
         Assert.Equal(PotionStatus.Unknown, view.Health.Status);
         Assert.Null(view.Health.DetectedCount);
-        Assert.True(Arbiter.Decide(c.ApplyContext(Samples.Snapshot(), Knowledge.Unknown), c.ApplyPreferences(Samples.Live), new()).IsNone);
+        Assert.True(Arbiter.Decide(c.ApplyContext(Samples.Snapshot(), Knowledge.Unknown), c.ApplyPreferences(Samples.Defaults), new()).IsNone);
     }
     [Theory][InlineData(PotionKind.Health)][InlineData(PotionKind.Stamina)]
     public void CountsOnlyVerifiedInventoryPotions(PotionKind kind)

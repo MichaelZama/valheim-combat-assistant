@@ -63,8 +63,7 @@ public static class Samples
     public static Threat Threat(int hit = 0) =>
         new(new(1, "enemy", 1, 1, hit), Early: 10.2, Late: 10.3, Confidence: .99, Verified: true, Pve: true, Dodgeable: true);
 
-    /// <summary>Settings with test mode off, so actions are really sent to the gateway.</summary>
-    public static Settings Live => new() { DryRun = false };
+    public static Settings Defaults => new();
 }
 
 /// <summary>Records requests instead of touching a game.</summary>
@@ -340,7 +339,7 @@ public class CoreTests
         var gateway = new FakeGateway();
         var engine = new AssistantEngine(gateway);
 
-        var decision = engine.Step(snapshot, Samples.Live, () => snapshot);
+        var decision = engine.Step(snapshot, Samples.Defaults, () => snapshot);
 
         Assert.Equal(ActionKind.ResistancePotion, decision.Kind);
         Assert.Equal(1, gateway.Sends);
@@ -480,7 +479,7 @@ public class CoreTests
         var gateway = new FakeGateway();
         var engine = new AssistantEngine(gateway);
 
-        Assert.True(engine.Step(snapshot, Samples.Live, () => atCommit).IsNone);
+        Assert.True(engine.Step(snapshot, Samples.Defaults, () => atCommit).IsNone);
         Assert.Equal(0, gateway.Sends);
         Assert.True(gateway.Releases > 0);
     }
@@ -491,7 +490,7 @@ public class CoreTests
         var gateway = new FakeGateway();
         var engine = new AssistantEngine(gateway);
 
-        engine.Step(Samples.Snapshot(), Samples.Live, () => throw new InvalidOperationException());
+        engine.Step(Samples.Snapshot(), Samples.Defaults, () => throw new InvalidOperationException());
 
         Assert.Equal(0, gateway.Sends);
         Assert.False(engine.Ledger.IsBusy);
@@ -505,14 +504,14 @@ public class CoreTests
         var gateway = new FakeGateway { Throw = true };
         var engine = new AssistantEngine(gateway);
 
-        engine.Step(snapshot, Samples.Live, () => snapshot);
+        engine.Step(snapshot, Samples.Defaults, () => snapshot);
         Assert.Equal(TransactionState.Unknown, engine.Ledger.State);
 
         for (int cycle = 2; cycle < 20; cycle++)
         {
             var next = snapshot with { Cycle = cycle, MonotonicTime = 100 + cycle };
-            engine.Ledger.Tick(next.MonotonicTime, Knowledge.Yes, Samples.Live);
-            engine.Step(next, Samples.Live, () => next);
+            engine.Ledger.Tick(next.MonotonicTime, Knowledge.Yes, Samples.Defaults);
+            engine.Step(next, Samples.Defaults, () => next);
         }
 
         Assert.Equal(1, gateway.Sends);
@@ -525,23 +524,23 @@ public class CoreTests
         var snapshot = Samples.Snapshot();
         var gateway = new FakeGateway();
         var engine = new AssistantEngine(gateway);
-        engine.Step(snapshot, Samples.Live, () => snapshot);
+        engine.Step(snapshot, Samples.Defaults, () => snapshot);
         var id = engine.Ledger.Id!.Value;
 
-        engine.Ledger.Tick(22, Knowledge.Yes, Samples.Live);
+        engine.Ledger.Tick(22, Knowledge.Yes, Samples.Defaults);
         Assert.Equal(TransactionState.Unknown, engine.Ledger.State);
 
-        engine.Ledger.Observe(new(9, 1), true, 22, Samples.Live); // someone else's request: ignored
+        engine.Ledger.Observe(new(9, 1), true, 22, Samples.Defaults); // someone else's request: ignored
         Assert.Equal(TransactionState.Unknown, engine.Ledger.State);
 
-        engine.Ledger.Observe(id, true, 23, Samples.Live);
-        engine.Ledger.Observe(id, false, 24, Samples.Live); // duplicate: ignored
+        engine.Ledger.Observe(id, true, 23, Samples.Defaults);
+        engine.Ledger.Observe(id, false, 24, Samples.Defaults); // duplicate: ignored
         Assert.Equal(TransactionState.Confirmed, engine.Ledger.State);
 
-        engine.Ledger.Tick(23.1, Knowledge.Yes, Samples.Live);
+        engine.Ledger.Tick(23.1, Knowledge.Yes, Samples.Defaults);
         Assert.True(engine.Ledger.IsBusy); // still within the separation time
 
-        engine.Ledger.Tick(24, Knowledge.Yes, Samples.Live);
+        engine.Ledger.Tick(24, Knowledge.Yes, Samples.Defaults);
         Assert.False(engine.Ledger.IsBusy);
     }
 
@@ -567,23 +566,14 @@ public class CoreTests
         var engine = new AssistantEngine(gateway);
         var current = Samples.Snapshot() with { Epoch = 2 };
         engine.Step(current, new(), () => current);
+        int sendsBefore = gateway.Sends;
 
         var old = Samples.Snapshot() with { Cycle = 100 };
 
-        Assert.Equal("StaleEpoch", engine.Step(old, Samples.Live, () => old).Reason);
-        Assert.Equal(0, gateway.Sends);
+        Assert.Equal("StaleEpoch", engine.Step(old, Samples.Defaults, () => old).Reason);
+        Assert.Equal(sendsBefore, gateway.Sends);
     }
 
-    [Fact]
-    public void Test_mode_never_sends_or_reserves()
-    {
-        var gateway = new FakeGateway();
-        var engine = new AssistantEngine(gateway);
-
-        Assert.False(engine.Step(Samples.Snapshot(), new(), () => throw new Exception()).IsNone);
-        Assert.Equal(0, gateway.Sends);
-        Assert.False(engine.Ledger.IsBusy);
-    }
 
     [Fact]
     public void The_same_cycle_never_sends_twice()
@@ -592,9 +582,9 @@ public class CoreTests
         var gateway = new FakeGateway { Result = Receipt.Rejected };
         var engine = new AssistantEngine(gateway);
 
-        engine.Step(snapshot, Samples.Live, () => snapshot);
-        engine.Ledger.Tick(30, Knowledge.Yes, Samples.Live);
-        engine.Step(snapshot, Samples.Live, () => snapshot);
+        engine.Step(snapshot, Samples.Defaults, () => snapshot);
+        engine.Ledger.Tick(30, Knowledge.Yes, Samples.Defaults);
+        engine.Step(snapshot, Samples.Defaults, () => snapshot);
 
         Assert.Equal(1, gateway.Sends);
     }
@@ -628,14 +618,14 @@ public class CoreTests
                 ContextAllowed = random.Next(5) == 0 ? Knowledge.No : Knowledge.Yes,
             };
             if (engine.Ledger.Id is RequestId id && random.Next(4) == 0)
-                engine.Ledger.Observe(id, random.Next(2) == 0, i, Samples.Live);
-            engine.Ledger.Tick(i, Knowledge.Yes, Samples.Live);
+                engine.Ledger.Observe(id, random.Next(2) == 0, i, Samples.Defaults);
+            engine.Ledger.Tick(i, Knowledge.Yes, Samples.Defaults);
 
             int sendsBefore = gateway.Sends;
             bool busy = engine.Ledger.IsBusy;
             long? pendingEpoch = engine.Ledger.Id?.Epoch;
 
-            engine.Step(snapshot, Samples.Live, () => snapshot);
+            engine.Step(snapshot, Samples.Defaults, () => snapshot);
 
             Assert.InRange(gateway.Sends - sendsBefore, 0, 1);
             if (busy && pendingEpoch == epoch)

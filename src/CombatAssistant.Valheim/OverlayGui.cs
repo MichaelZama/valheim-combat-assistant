@@ -52,7 +52,6 @@ internal sealed class OverlayGui
 
     private static (string Text, Color Color) Service(OverlayView v) => v.Service switch
     {
-        ServiceStatus.Active when v.DryRun => (Ui.T("PROVA", "TEST"), Amber),
         ServiceStatus.Active => ("ON", Green),
         ServiceStatus.Suspended => (Ui.T("PAUSA", "PAUSED"), Amber),
         ServiceStatus.Disabled => ("OFF", Muted),
@@ -64,7 +63,6 @@ internal sealed class OverlayGui
         FeatureStatus.Disabled => ("OFF", Muted),
         FeatureStatus.Unavailable => ("--", Muted),
         FeatureStatus.Suspended => (Ui.T("pausa", "paused"), Amber),
-        FeatureStatus.DryRun => (Ui.T("prova", "test"), Amber),
         _ => ("ON", Green)
     };
 
@@ -102,7 +100,7 @@ internal sealed class OverlayGui
         {
             GUILayout.Space(6);
             string keys = $"F10 {Ui.T("schivata", "dodge")} · F11 {Ui.T("pozioni", "potions")} · "
-                + $"F7 {Ui.T("prova", "test mode")} · {d.EditKey} {Ui.T("chiudi", "close")}";
+                + $"{d.EditKey} {Ui.T("chiudi", "close")}";
             GUILayout.Label(keys, small);
             GUILayout.Label($"{d.ToggleKey}: on/off · {Ui.T("Alt tenuto: pausa", "hold Alt: pause")}", small);
             Row(Ui.T("Pozioni HP", "HP potions"), label!, Potion(v.Health), Ink);

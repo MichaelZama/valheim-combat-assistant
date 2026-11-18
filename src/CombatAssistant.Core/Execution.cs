@@ -141,7 +141,7 @@ public sealed class AssistantEngine
         lastMono = s.MonotonicTime;
         s = s with { DodgeCapability = s.DodgeCapability && !dodgeFault, PotionCapability = s.PotionCapability && !potionFault };
         var decision = Arbiter.Decide(s, settings, Ledger);
-        if (decision.IsNone || decision.Target > s.SimTime || settings.DryRun) { Release(); return decision; }
+        if (decision.IsNone || decision.Target > s.SimTime) { Release(); return decision; }
         WorldSnapshot fresh;
         try { fresh = captureCommit(); }
         catch (Exception ex) { LastFault = "Capture: " + ex.GetType().Name; Release(); return Decision.None(s, "CaptureFailed"); }

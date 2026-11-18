@@ -32,7 +32,7 @@ Resistance potions are recognised from their effect: a consumable that only make
 
 ## Calibration
 
-Dodges are only automatic once the plugin has measured, on your PC, how the game times things. It learns by watching you play, in test mode too:
+Dodges are only automatic once the plugin has measured, on your PC, how the game times things. It learns by watching you play:
 
 | What | How it is measured | Used for |
 |---|---|---|

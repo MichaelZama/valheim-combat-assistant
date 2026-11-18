@@ -25,7 +25,7 @@ Combat Assistant watches the enemies around you. When a hit is about to land, it
 
 It only presses the same "keys" you would: the game applies all its normal rules, so without stamina there is no dodge. It does not change health, damage or anything else.
 
-**It starts in test mode:** it shows what it would do, but does nothing. Turn test mode off when you trust it (see [Keys](#keys)).
+It acts as soon as it is installed. Potions work right away; dodging starts once it has learned the timings (see [First steps](#first-steps)).
 
 ## Features
 
@@ -57,13 +57,12 @@ Only your PC needs it: the server and other players do not.
 |---|---|
 | `F8` | Turn the assistant on or off. |
 | `Left Alt` (hold) | Pause every automatic action. |
-| `F9` | Open the panel menu (actions pause). Then: `F10` dodge on/off, `F11` potions on/off, `F7` **test mode on/off**. `F9` or `Esc` to close. |
+| `F9` | Open the panel menu (actions pause). Then: `F10` dodge on/off, `F11` potions on/off. `F9` or `Esc` to close. |
 
 ## First steps
 
-1. Play normally with test mode on. Dodge by hand now and then, and let enemies attack you: the panel shows the calibration progress (`Dodge manually to calibrate: 4/10`).
-2. When the panel says the dodge is ready, check in the panel that its decisions make sense.
-3. Press `F9`, then `F7` to turn test mode off.
+1. Play normally. Dodge by hand now and then, and let enemies attack you: the panel shows the calibration progress (`Dodge manually to calibrate: 4/10`).
+2. When the panel says `Ready`, automatic dodging is on. Turn it off any time with `F9`, then `F10`.
 
 Each enemy attack is learned separately, so new creatures need a few encounters before they are dodged. Details in [How it works](docs/how-it-works.md).
 
@@ -73,7 +72,6 @@ After the first launch you can edit `BepInEx\config\combatassistant.valheim.clie
 
 | Setting | Default | What it does |
 |---|---|---|
-| `DryRun` | `true` | Test mode: show decisions, do nothing. |
 | `HealthThreshold` | `0.30` | Drink a health potion at or below 30% health. |
 | `StaminaThreshold` | `0.25` | Drink a stamina potion at or below 25% stamina. |
 | `Whitelist` | meads | Potions it may use (item names). |

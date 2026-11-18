@@ -832,7 +832,7 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         if (decision.Reason != LastReason)
         {
             LastReason = decision.Reason;
-            telemetry.Write("decision", epoch, decision.Kind.ToString(), decision.Reason, settings.DryRun, snapshot.Health.Current / Math.Max(1, snapshot.Health.Maximum),
+            telemetry.Write("decision", epoch, decision.Kind.ToString(), decision.Reason, snapshot.Health.Current / Math.Max(1, snapshot.Health.Maximum),
                 snapshot.Stamina.Current / Math.Max(1, snapshot.Stamina.Maximum), snapshot.Threats.Length);
         }
         if (engine.LastFault is { } fault) LastReason = fault;
@@ -854,7 +854,7 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
             if (now < p.ThreatEarly) continue;
             p.Reported = true;
             if (dodgedThreats.Remove(key)) continue;
-            log($"Not dodged: {p.Key}{(p.Lethal ? " (heavy/lethal)" : "")} - reason: {p.LastReason}{(CurrentSettings.DryRun ? " [TEST MODE]" : "")}");
+            log($"Not dodged: {p.Key}{(p.Lethal ? " (heavy/lethal)" : "")} - reason: {p.LastReason}");
         }
         if (dodgedThreats.Count > 64) dodgedThreats.Clear();
     }
@@ -966,7 +966,6 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         if (!bindings.CoreReady) return Ui.T("Versione di Valheim non verificata: nessuna azione", "Unverified Valheim version: no actions");
         if (!settings.Enabled) return Ui.T("Spento", "Off");
         if (Sim - lastActionAt < 4 && lastAction.Length > 0) return lastAction;
-        if (settings.DryRun) return Ui.T("Prova: decide ma non agisce (F9 poi F7)", "Test mode: decides, never acts (F9 then F7)");
         if (calibration.DodgeTiming(config.DodgeMargin.Value) is null)
             return Ui.T($"Schiva a mano per calibrare: {Math.Min(calibration.DodgeSampleCount, calibration.MinSamples)}/{calibration.MinSamples}",
                 $"Dodge manually to calibrate: {Math.Min(calibration.DodgeSampleCount, calibration.MinSamples)}/{calibration.MinSamples}");

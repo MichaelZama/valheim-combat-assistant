@@ -51,9 +51,9 @@ public class RobustnessTests
         var gateway = new FakeGateway();
         var engine = new AssistantEngine(gateway);
         var s = Samples.Snapshot();
-        engine.Step(s, Samples.Live, () => s);
+        engine.Step(s, Samples.Defaults, () => s);
         var id = engine.Ledger.Id;
-        Assert.True(engine.Step(s with { Epoch = 2, SimTime = invalid }, Samples.Live, () => s).IsNone);
+        Assert.True(engine.Step(s with { Epoch = 2, SimTime = invalid }, Samples.Defaults, () => s).IsNone);
         Assert.Equal(id, engine.Ledger.Id);
         Assert.Equal(TransactionState.Submitted, engine.Ledger.State);
         Assert.Equal(1, gateway.Sends);
@@ -65,10 +65,10 @@ public class RobustnessTests
         var gateway = new FakeGateway();
         var engine = new AssistantEngine(gateway);
         var s = Samples.Snapshot();
-        Assert.Equal("CommitChanged", engine.Step(s, Samples.Live, () => null!).Reason);
+        Assert.Equal("CommitChanged", engine.Step(s, Samples.Defaults, () => null!).Reason);
         Assert.Equal(0, gateway.Sends);
         var next = s with { Cycle = 2 };
-        engine.Step(next, Samples.Live, () => next);
+        engine.Step(next, Samples.Defaults, () => next);
         Assert.Equal(1, gateway.Sends);
     }
 
@@ -91,7 +91,7 @@ public class RobustnessTests
         ledger.Reset(1);
         var decision = PotionPlanner.Plan(Samples.Snapshot(), new());
         var id = ledger.Reserve(decision, 20)!.Value;
-        ledger.Record(id, Receipt.Submitted, 20, Samples.Live);
+        ledger.Record(id, Receipt.Submitted, 20, Samples.Defaults);
         return (ledger, id);
     }
 
@@ -99,10 +99,10 @@ public class RobustnessTests
     public void InvalidConfirmationTimeDoesNotPoisonLaterValidConfirmation(double time)
     {
         var (ledger, id) = Pending();
-        Assert.False(ledger.Observe(id, true, time, Samples.Live));
+        Assert.False(ledger.Observe(id, true, time, Samples.Defaults));
         Assert.Equal(TransactionState.Submitted, ledger.State);
-        Assert.True(ledger.Observe(id, true, 21, Samples.Live));
-        ledger.Tick(22, Knowledge.Yes, Samples.Live);
+        Assert.True(ledger.Observe(id, true, 21, Samples.Defaults));
+        ledger.Tick(22, Knowledge.Yes, Samples.Defaults);
         Assert.False(ledger.IsBusy);
     }
 
@@ -114,7 +114,7 @@ public class RobustnessTests
         ledger.Reset(0);
         Assert.Equal(id, ledger.Id);
         ledger.Reset(2);
-        Assert.False(ledger.Observe(id, true, 21, Samples.Live));
+        Assert.False(ledger.Observe(id, true, 21, Samples.Defaults));
         Assert.False(ledger.IsBusy);
     }
 
@@ -122,13 +122,13 @@ public class RobustnessTests
     public void TimeoutNeverRetriesEvenAfterLongDelayAndClockRegression()
     {
         var (ledger, id) = Pending();
-        Assert.True(ledger.Tick(22, Knowledge.Yes, Samples.Live));
+        Assert.True(ledger.Tick(22, Knowledge.Yes, Samples.Defaults));
         Assert.Equal(TransactionState.Unknown, ledger.State);
-        Assert.False(ledger.Observe(id, true, 21, Samples.Live));
-        Assert.True(ledger.Tick(1_000_000, Knowledge.Yes, Samples.Live));
+        Assert.False(ledger.Observe(id, true, 21, Samples.Defaults));
+        Assert.True(ledger.Tick(1_000_000, Knowledge.Yes, Samples.Defaults));
         Assert.Equal(TransactionState.Unknown, ledger.State);
-        Assert.True(ledger.Observe(id, false, 1_000_001, Samples.Live));
-        ledger.Tick(1_000_002, Knowledge.Yes, Samples.Live);
+        Assert.True(ledger.Observe(id, false, 1_000_001, Samples.Defaults));
+        ledger.Tick(1_000_002, Knowledge.Yes, Samples.Defaults);
         Assert.False(ledger.IsBusy);
     }
 
@@ -138,8 +138,8 @@ public class RobustnessTests
         var s = Samples.Snapshot();
         var gateway = new CallbackGateway();
         var engine = new AssistantEngine(gateway);
-        gateway.Callback = id => engine.Ledger.Observe(id, true, 20, Samples.Live);
-        engine.Step(s, Samples.Live, () => s);
+        gateway.Callback = id => engine.Ledger.Observe(id, true, 20, Samples.Defaults);
+        engine.Step(s, Samples.Defaults, () => s);
         Assert.Equal(TransactionState.Confirmed, engine.Ledger.State);
         Assert.True(gateway.Cleanups > 0);
     }
@@ -151,7 +151,7 @@ public class RobustnessTests
         var s = Samples.Snapshot() with { Catalog = [p] };
         var fresh = s with { Catalog = [p with { BlockingEffects = ImmutableArray.Create("absent"), BlocksPotions = ImmutableArray.Create("test.sp") }] };
         var gateway = new FakeGateway();
-        new AssistantEngine(gateway).Step(s, Samples.Live, () => fresh);
+        new AssistantEngine(gateway).Step(s, Samples.Defaults, () => fresh);
         Assert.Equal(1, gateway.Sends);
     }
 
@@ -172,7 +172,7 @@ public class RobustnessTests
         var s = Samples.Snapshot();
         var gateway = new FakeGateway { Result = (Receipt)42 };
         var engine = new AssistantEngine(gateway);
-        engine.Step(s, Samples.Live, () => s);
+        engine.Step(s, Samples.Defaults, () => s);
         Assert.Equal(TransactionState.Unknown, engine.Ledger.State);
     }
 
@@ -192,10 +192,10 @@ public class RobustnessTests
     {
         var s = Samples.Snapshot();
         var engine = new AssistantEngine(new FakeGateway());
-        engine.Step(s, Samples.Live, () => s);
-        engine.Ledger.Tick(30, Knowledge.Yes, Samples.Live);
+        engine.Step(s, Samples.Defaults, () => s);
+        engine.Ledger.Tick(30, Knowledge.Yes, Samples.Defaults);
         var id = engine.Ledger.Id;
-        Assert.Equal("StaleSnapshot", engine.Step(s with { Epoch = 2, MonotonicTime = 25 }, Samples.Live, () => s).Reason);
+        Assert.Equal("StaleSnapshot", engine.Step(s with { Epoch = 2, MonotonicTime = 25 }, Samples.Defaults, () => s).Reason);
         Assert.Equal(id, engine.Ledger.Id);
         Assert.Equal(TransactionState.Unknown, engine.Ledger.State);
     }
@@ -206,12 +206,12 @@ public class RobustnessTests
         var gateway = new FakeGateway { Throw = true };
         var engine = new AssistantEngine(gateway);
         var s = Samples.Snapshot();
-        engine.Step(s, Samples.Live, () => s);
-        engine.Ledger.Observe(engine.Ledger.Id!.Value, false, 21, Samples.Live);
-        engine.Ledger.Tick(22, Knowledge.Yes, Samples.Live);
+        engine.Step(s, Samples.Defaults, () => s);
+        engine.Ledger.Observe(engine.Ledger.Id!.Value, false, 21, Samples.Defaults);
+        engine.Ledger.Tick(22, Knowledge.Yes, Samples.Defaults);
         gateway.Throw = false;
         var next = s with { Cycle = 2, MonotonicTime = 22, Threats = [Samples.Threat()] };
-        Assert.Equal(ActionKind.Dodge, engine.Step(next, Samples.Live, () => next).Kind);
+        Assert.Equal(ActionKind.Dodge, engine.Step(next, Samples.Defaults, () => next).Kind);
         Assert.Equal(2, gateway.Sends);
     }
 
@@ -220,7 +220,7 @@ public class RobustnessTests
     {
         var engine = new AssistantEngine(new CleanupFailureGateway());
         var s = Samples.Snapshot();
-        Assert.True(engine.Step(s, Samples.Live, () => s).IsNone);
+        Assert.True(engine.Step(s, Samples.Defaults, () => s).IsNone);
         engine.Suspend();
         Assert.Contains("Cleanup", engine.LastFault);
     }

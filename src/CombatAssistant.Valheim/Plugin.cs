@@ -13,7 +13,7 @@ using Settings = CombatAssistant.Core.Settings;
 
 internal sealed class PluginConfig
 {
-    public ConfigEntry<bool> Enabled, DryRun, ShowOverlay, DodgeEnabled, PotionsEnabled, ResistanceEnabled, RequireVerifiedTimingProfile, TelemetryEnabled, LethalOverride;
+    public ConfigEntry<bool> Enabled, ShowOverlay, DodgeEnabled, PotionsEnabled, ResistanceEnabled, RequireVerifiedTimingProfile, TelemetryEnabled, LethalOverride;
     public ConfigEntry<string> Mode, PotionWhitelist, ResistanceWhitelist, AcceptedAssemblySha256, LogLevel;
     public ConfigEntry<KeyCode> ToggleKey, HoldToSuspendKey, OverlayKey;
     public ConfigEntry<float> HeavyHitFraction, HeavyElementalFraction, ResistanceWindowSeconds;
@@ -24,12 +24,11 @@ internal sealed class PluginConfig
     public PluginConfig(ConfigFile c)
     {
         Enabled = c.Bind("General", "Enabled", true, "Master switch (also toggled in game with ToggleKey).");
-        DryRun = c.Bind("General", "DryRun", true, "true = decisions are computed and shown, no action is ever sent. Set false only after observing DryRun.");
         Mode = c.Bind("General", "Mode", "Smart", "Only Smart is supported; any other value disables the assistant.");
         ToggleKey = c.Bind("General", "ToggleKey", KeyCode.F8, "Toggle Enabled in game.");
         HoldToSuspendKey = c.Bind("General", "HoldToSuspendKey", KeyCode.LeftAlt, "While held, no automatic action is planned.");
         OverlayKey = c.Bind("General", "OverlayKey", KeyCode.F9,
-            "Open/close the panel menu (F10 dodge, F11 potions, F7 test mode on/off). Actions are paused while it is open.");
+            "Open/close the panel menu (F10 dodge, F11 potions). Actions are paused while it is open.");
         ShowOverlay = c.Bind("General", "ShowOverlay", true, "Show the status panel.");
         HealthThreshold = c.Bind("Potions", "HealthThreshold", 0.30f,
             "Drink a health potion at or below this health ratio (current/max). Range 0-1; an invalid value disables potions.");
@@ -78,10 +77,10 @@ internal sealed class PluginConfig
     }
 
     public bool KeysValid => ToggleKey.Value != HoldToSuspendKey.Value && ToggleKey.Value != OverlayKey.Value && OverlayKey.Value != HoldToSuspendKey.Value &&
-        OverlayKey.Value != KeyCode.F10 && OverlayKey.Value != KeyCode.F11 && OverlayKey.Value != KeyCode.F7;
+        OverlayKey.Value != KeyCode.F10 && OverlayKey.Value != KeyCode.F11;
 }
 
-[BepInPlugin(PluginGuid, "Combat Assistant", "0.4.0")]
+[BepInPlugin(PluginGuid, "Combat Assistant", "0.5.0")]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "combatassistant.valheim.client";
@@ -126,7 +125,7 @@ public sealed class Plugin : BaseUnityPlugin
         SceneManager.activeSceneChanged += OnSceneChanged;
         Config.SettingChanged += OnSettingChanged;
         string service = bindings.CoreReady ? "available" : "UNAVAILABLE";
-        Logger.LogInfo($"Combat Assistant ready: service={service} DryRun={cfg.DryRun.Value} calibration={store.FilePath}");
+        Logger.LogInfo($"Combat Assistant ready: service={service} calibration={store.FilePath}");
     }
 
     private void ApplyPatches()
@@ -180,7 +179,6 @@ public sealed class Plugin : BaseUnityPlugin
         return overlay!.ApplyPreferences(new Settings
         {
             Enabled = c.Enabled.Value && c.Mode.Value == "Smart" && c.KeysValid && !faulted,
-            DryRun = c.DryRun.Value,
             HealthThreshold = c.HealthThreshold.Value,
             StaminaThreshold = c.StaminaThreshold.Value,
             CombatGrace = c.CombatGrace.Value,
@@ -213,7 +211,7 @@ public sealed class Plugin : BaseUnityPlugin
             if (KeyDown(cfg.ToggleKey.Value))
             {
                 cfg.Enabled.Value = !cfg.Enabled.Value;
-                string state = !cfg.Enabled.Value ? "OFF" : cfg.DryRun.Value ? Ui.T("ON (prova)", "ON (test mode)") : "ON";
+                string state = cfg.Enabled.Value ? "ON" : "OFF";
                 Player.m_localPlayer?.Message(MessageHud.MessageType.TopLeft, "Combat Assistant: " + state, 0, null, false);
             }
             if (KeyDown(cfg.OverlayKey.Value) && cfg.ShowOverlay.Value) overlay.ToggleInteraction();
@@ -222,16 +220,6 @@ public sealed class Plugin : BaseUnityPlugin
                 if (KeyDown(KeyCode.Escape)) overlay.CloseInteraction();
                 if (KeyDown(KeyCode.F10) && overlay.ToggleDodge()) cfg.DodgeEnabled.Value = overlay.Preferences.DodgeEnabled;
                 if (KeyDown(KeyCode.F11) && overlay.TogglePotions()) cfg.PotionsEnabled.Value = overlay.Preferences.PotionsEnabled;
-                if (KeyDown(KeyCode.F7))
-                {
-                    // Explicit user choice, only reachable in edit mode; saved to the cfg like any other setting.
-                    cfg.DryRun.Value = !cfg.DryRun.Value;
-                    Logger.LogInfo("DryRun=" + cfg.DryRun.Value + " (toggled in game)");
-                    string message = cfg.DryRun.Value
-                        ? Ui.T("Combat Assistant: modalità prova (nessuna azione)", "Combat Assistant: test mode (no actions)")
-                        : Ui.T("Combat Assistant: azioni attive", "Combat Assistant: actions enabled");
-                    Player.m_localPlayer?.Message(MessageHud.MessageType.Center, message, 0, null, false);
-                }
             }
             runtime.ExternalSuspend = Key(cfg.HoldToSuspendKey.Value);
             runtime.Tick();
