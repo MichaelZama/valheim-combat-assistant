@@ -32,8 +32,7 @@ It acts as soon as it is installed. Potions work right away; dodging starts once
 | | |
 |---|---|
 | 🛡️ **Dodge** | Dodges creature hits it has learned to predict, melee and projectiles. Hits that could kill you, or take 20% of your health, are always dodged. |
-| 🧪 **Potions** | From the whole inventory, not just the hotbar. Smallest potion first, so the big ones are kept for later. Health first, then stamina (only in or right after combat). It skips potions still on cooldown. |
-| 🔥 **Resistances** | When a creature hit's fire, frost or poison part alone takes 20% of your max health, it drinks the fire resistance barley wine, frost resistance mead or poison resistance mead. |
+| 🧪 **Potions** | Health, stamina and resistance potions from anywhere in your inventory, smallest first. See [Potions](#potions). |
 | 📏 **Learns from you** | It measures the timing of your dodge and of each enemy attack while you play. Dodging starts once it has enough data. |
 | ✋ **You stay in control** | It steps aside when you act yourself, and pauses in menus, chat, inventory and map. |
 | 🌍 **Multiplayer** | Works on servers and with friends; it only acts for your own character. |
@@ -66,6 +65,29 @@ Only your PC needs it: the server and other players do not.
 
 Each enemy attack is learned separately, so new creatures need a few encounters before they are dodged. Details in [How it works](docs/how-it-works.md).
 
+## Potions
+
+Potions are taken from **anywhere in your inventory**, not only the hotbar. Keep them wherever you like.
+
+| When | What it drinks |
+|---|---|
+| Health at or below **30%** | Health mead: minor, medium or major |
+| A creature hit whose **fire, frost or poison** part alone takes **20% of your max health** | The matching resistance: fire resistance barley wine, frost resistance mead or poison resistance mead |
+| Stamina at or below **25%**, in combat or within 3 seconds after it | Stamina mead: minor or medium |
+
+If more than one applies, it goes in that order: health, then resistance, then stamina. A dodge always comes first.
+
+**Which one:** the **smallest** potion first, so the big ones stay for when you really need them. With equal potions it takes the one in the hotbar first.
+
+**It does not drink when:**
+
+- the potion is still on cooldown, or the same effect is already active;
+- a health or stamina effect is already restoring enough;
+- a dodge is about to start;
+- you are in a menu, the chat, the inventory or the map, or you are using an item yourself.
+
+Resistances already active count too: with a frost resistance on, a frost hit only counts for half, so it may not need another potion.
+
 ## Settings
 
 After the first launch you can edit `BepInEx\config\combatassistant.valheim.client.cfg`. The most useful ones:
@@ -74,7 +96,8 @@ After the first launch you can edit `BepInEx\config\combatassistant.valheim.clie
 |---|---|---|
 | `HealthThreshold` | `0.30` | Drink a health potion at or below 30% health. |
 | `StaminaThreshold` | `0.25` | Drink a stamina potion at or below 25% stamina. |
-| `Whitelist` | meads | Potions it may use (item names). |
+| `[Potions] Whitelist` | health and stamina meads | Health and stamina potions it may use (item names). |
+| `[Resistance] Whitelist` | `BarleyWine`, `MeadFrostResist`, `MeadPoisonResist` | Resistance potions it may use (item names). |
 | `MinConfidence` | `0.85` | Dodge only attacks that hit you at least 85% of the time. |
 | `LethalOverride` | `true` | Always dodge hits that could kill you. |
 | `[Resistance] Enabled` | `true` | Drink resistance potions after heavy elemental hits. |

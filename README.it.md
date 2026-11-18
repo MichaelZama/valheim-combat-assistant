@@ -32,8 +32,7 @@ Agisce appena installata. Le pozioni funzionano subito; la schivata parte quando
 | | |
 |---|---|
 | 🛡️ **Schivata** | Schiva i colpi delle creature che ha imparato a prevedere, corpo a corpo e proiettili. I colpi che potrebbero ucciderti, o toglierti il 20% della vita, vengono sempre schivati. |
-| 🧪 **Pozioni** | Da tutto l'inventario, non solo dalla hotbar. Prima le pozioni più piccole, così le grandi restano per dopo. Prima la vita, poi la stamina (solo in combattimento o subito dopo). Salta le pozioni ancora in ricarica. |
-| 🔥 **Resistenze** | Quando la parte di fuoco, gelo o veleno di un colpo di una creatura toglie da sola il 20% della vita massima, beve il vino d'orzo resistente al fuoco, l'idromele resistente al gelo o l'idromele resistente al veleno. |
+| 🧪 **Pozioni** | Pozioni di vita, stamina e resistenza da qualsiasi punto dell'inventario, partendo dalle più piccole. Vedi [Pozioni](#pozioni). |
 | 📏 **Impara da te** | Misura i tempi della tua schivata e di ogni attacco nemico mentre giochi. Inizia a schivare quando ha abbastanza dati. |
 | ✋ **Comandi tu** | Si fa da parte quando agisci tu, e si ferma in menu, chat, inventario e mappa. |
 | 🌍 **Multigiocatore** | Funziona sui server e con gli amici; agisce solo per il tuo personaggio. |
@@ -66,6 +65,29 @@ Serve solo sul tuo PC: il server e gli altri giocatori non ne hanno bisogno.
 
 Ogni attacco nemico viene imparato a parte, quindi le creature nuove richiedono qualche incontro prima di essere schivate. Dettagli (in inglese) in [How it works](docs/how-it-works.md).
 
+## Pozioni
+
+Le pozioni vengono prese da **qualsiasi punto dell'inventario**, non solo dalla hotbar. Tienile dove preferisci.
+
+| Quando | Cosa beve |
+|---|---|
+| Vita al **30%** o meno | Idromele curativo: minore, medio o maggiore |
+| Un colpo di una creatura la cui parte di **fuoco, gelo o veleno** toglie da sola il **20% della vita massima** | La resistenza giusta: vino d'orzo resistente al fuoco, idromele resistente al gelo o idromele resistente al veleno |
+| Stamina al **25%** o meno, in combattimento o entro 3 secondi dalla fine | Idromele della stamina: minore o medio |
+
+Se servono più cose insieme, segue quest'ordine: vita, poi resistenza, poi stamina. La schivata viene sempre prima.
+
+**Quale sceglie:** prima la pozione **più piccola**, così le grandi restano per quando servono davvero. A parità, prende prima quella nella hotbar.
+
+**Non beve quando:**
+
+- la pozione è ancora in ricarica, o lo stesso effetto è già attivo;
+- un effetto di vita o stamina sta già recuperando abbastanza;
+- sta per partire una schivata;
+- sei in un menu, in chat, nell'inventario o sulla mappa, oppure stai usando tu un oggetto.
+
+Contano anche le resistenze già attive: con la resistenza al gelo addosso, un colpo di gelo vale la metà, quindi può non servire un'altra pozione.
+
 ## Impostazioni
 
 Dopo il primo avvio puoi modificare `BepInEx\config\combatassistant.valheim.client.cfg`. Le più utili:
@@ -74,7 +96,8 @@ Dopo il primo avvio puoi modificare `BepInEx\config\combatassistant.valheim.clie
 |---|---|---|
 | `HealthThreshold` | `0.30` | Beve una pozione di vita al 30% di vita o meno. |
 | `StaminaThreshold` | `0.25` | Beve una pozione di stamina al 25% di stamina o meno. |
-| `Whitelist` | idromele | Pozioni che può usare (nomi degli oggetti). |
+| `[Potions] Whitelist` | idromele di vita e stamina | Pozioni di vita e stamina che può usare (nomi degli oggetti). |
+| `[Resistance] Whitelist` | `BarleyWine`, `MeadFrostResist`, `MeadPoisonResist` | Pozioni di resistenza che può usare (nomi degli oggetti). |
 | `MinConfidence` | `0.85` | Schiva solo gli attacchi che ti colpiscono almeno l'85% delle volte. |
 | `LethalOverride` | `true` | Schiva sempre i colpi che potrebbero ucciderti. |
 | `[Resistance] Enabled` | `true` | Beve le pozioni di resistenza dopo i colpi elementali pesanti. |
