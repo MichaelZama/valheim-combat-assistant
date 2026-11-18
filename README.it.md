@@ -5,7 +5,7 @@
 **Schiva al momento giusto, bevi prima che sia tardi.**
 
 Una mod per Valheim che schiva al posto tuo i colpi dei nemici<br>
-e beve una pozione di vita o stamina dalla hotbar quando sei agli sgoccioli.
+e beve la pozione giusta dall'inventario quando serve.
 
 [![Build](https://github.com/MichaelZama/valheim-combat-assistant/actions/workflows/build.yml/badge.svg)](https://github.com/MichaelZama/valheim-combat-assistant/actions/workflows/build.yml)
 ![BepInEx 5](https://img.shields.io/badge/BepInEx-5-6A4C9C)
@@ -21,7 +21,7 @@ e beve una pozione di vita o stamina dalla hotbar quando sei agli sgoccioli.
 
 ## Come funziona
 
-Combat Assistant tiene d'occhio i nemici intorno a te. Quando un colpo sta per arrivare, schiva al momento giusto in una direzione libera. Quando vita o stamina scendono troppo, beve la pozione migliore dagli slot 1–8 della hotbar.
+Combat Assistant tiene d'occhio i nemici intorno a te. Quando un colpo sta per arrivare, schiva al momento giusto in una direzione libera. Quando vita o stamina scendono troppo, beve una pozione da qualsiasi punto dell'inventario, partendo dalle più piccole. Dopo un colpo pesante di fuoco, gelo o veleno, beve la pozione di resistenza corrispondente.
 
 Preme solo gli stessi "tasti" che premeresti tu: il gioco applica tutte le sue regole, quindi senza stamina non si schiva. Non modifica vita, danni né altro.
 
@@ -32,7 +32,8 @@ Preme solo gli stessi "tasti" che premeresti tu: il gioco applica tutte le sue r
 | | |
 |---|---|
 | 🛡️ **Schivata** | Schiva i colpi delle creature che ha imparato a prevedere, corpo a corpo e proiettili. I colpi che potrebbero ucciderti, o toglierti il 20% della vita, vengono sempre schivati. |
-| 🧪 **Pozioni** | Prima la vita, poi la stamina (solo in combattimento o subito dopo). Salta le pozioni ancora in ricarica. |
+| 🧪 **Pozioni** | Da tutto l'inventario, non solo dalla hotbar. Prima le pozioni più piccole, così le grandi restano per dopo. Prima la vita, poi la stamina (solo in combattimento o subito dopo). Salta le pozioni ancora in ricarica. |
+| 🔥 **Resistenze** | Quando la parte di fuoco, gelo o veleno di un colpo di una creatura toglie da sola il 20% della vita massima, beve il vino d'orzo resistente al fuoco, l'idromele resistente al gelo o l'idromele resistente al veleno. |
 | 📏 **Impara da te** | Misura i tempi della tua schivata e di ogni attacco nemico mentre giochi. Inizia a schivare quando ha abbastanza dati. |
 | ✋ **Comandi tu** | Si fa da parte quando agisci tu, e si ferma in menu, chat, inventario e mappa. |
 | 🌍 **Multigiocatore** | Funziona sui server e con gli amici; agisce solo per il tuo personaggio. |
@@ -78,6 +79,8 @@ Dopo il primo avvio puoi modificare `BepInEx\config\combatassistant.valheim.clie
 | `Whitelist` | idromele | Pozioni che può usare (nomi degli oggetti). |
 | `MinConfidence` | `0.85` | Schiva solo gli attacchi che ti colpiscono almeno l'85% delle volte. |
 | `LethalOverride` | `true` | Schiva sempre i colpi che potrebbero ucciderti. |
+| `[Resistance] Enabled` | `true` | Beve le pozioni di resistenza dopo i colpi elementali pesanti. |
+| `[Resistance] HeavyHitFraction` | `0.20` | Quanto deve essere grande la parte di fuoco, gelo o veleno di un colpo, rispetto alla vita massima. |
 
 ## Disinstallare
 

@@ -9,7 +9,8 @@ using Settings = CombatAssistant.Core.Settings;
 
 // Adapter + executor. Only this file and the hooks know Valheim types. All calls happen on the Unity main thread.
 // The only two outputs are Player.Dodge(Vector3) (the request entry used by vanilla SetControls) and
-// Player.UseHotbarItem(1..8) (the entry used by vanilla hotkeys). No writes to HP, stamina, timers, effects or input fields.
+// Humanoid.UseItem(inventory, item, true) (the entry used by right-clicking an item in the inventory).
+// No writes to HP, stamina, timers, effects or input fields.
 internal sealed class AssistantRuntime : IVanillaActionGateway
 {
     private sealed class Pending
@@ -47,9 +48,9 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
 
     private Player? player;
     private long epoch, cycle, attackSequence, inputRevision, inventoryRevision, effectsRevision;
-    private int hotbarSignature, effectsSignature;
+    private int inventorySignature, effectsSignature;
     private bool wasDead, wasTeleporting;
-    private double lastManualDodge = -10, lastManualHotbar = -10, lastThreatTime = double.NaN;
+    private double lastManualDodge = -10, lastManualItemUse = -10, lastThreatTime = double.NaN;
     private bool manualIntentThisCycle;
     private Vector3 manualMove;
 
@@ -67,6 +68,10 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
     private ImmutableArray<PotionDefinition> catalog = ImmutableArray<PotionDefinition>.Empty;
     private Dictionary<string, SE_Stats> catalogEffects = new(StringComparer.Ordinal);
     private bool catalogKnown;
+
+    // Heavy elemental hits taken recently: element -> time until which its resistance potion is still worth drinking.
+    private readonly Dictionary<Element, double> resistanceNeededUntil = new();
+    private string lastPotionsLog = "";
 
     public Settings CurrentSettings { get; private set; } = new();
     public Decision? LastDecision { get; private set; }
@@ -105,6 +110,7 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         sampleLatency = sampleDuration = double.NaN;
         engine.Suspend();
         catalogKnown = false; // registry rebuilt lazily for the new scene/player
+        resistanceNeededUntil.Clear();
         telemetry.Write("epoch", epoch, why);
     }
 
@@ -143,10 +149,11 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         if (!inGateway) { lastManualDodge = now; inputRevision++; }
     }
 
-    public void OnUseHotbarPrefix(Player p)
+    // Humanoid.UseItem prefix: the player used an item (hotbar key or right-click) by hand.
+    public void OnUseItemPrefix(Humanoid user)
     {
-        if (!IsLocal(p) || inGateway) return;
-        lastManualHotbar = Sim;
+        if (!IsLocal(user) || inGateway) return;
+        lastManualItemUse = Sim;
         inputRevision++;
     }
 
@@ -154,7 +161,7 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
     {
         if (!IsLocal(p)) return;
         if (inGateway) consumeObserved = result;
-        else { lastManualHotbar = Sim; inputRevision++; }
+        else { lastManualItemUse = Sim; inputRevision++; }
     }
 
     private bool Hostile(Character? c) => c is not null && player is not null && !c.IsPlayer() && !c.IsDead() && BaseAI.IsEnemy(c, player);
@@ -281,6 +288,7 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         if (attacker is null || attacker.IsPlayer()) return;
         double now = Sim;
         lastThreatTime = now;
+        NoteElementalHit(victim, hit, now);
         Pending? best = null;
         foreach (var p in pending)
         {
@@ -311,6 +319,54 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         }
         telemetry.Write("hit", epoch, best.Key, now - best.BaseTime, victim.IsDodgeInvincible());
     }
+
+    /// <summary>
+    /// A creature hit whose fire, frost or poison part alone takes at least HeavyElementalFraction of max health
+    /// (after the player's current resistances) asks for the matching resistance potion. Dodged hits do not count.
+    /// </summary>
+    private void NoteElementalHit(Character victim, HitData hit, double now)
+    {
+        if (!config.ResistanceEnabled.Value || (hit.m_dodgeable && victim.IsDodgeInvincible()))
+            return;
+        float maxHealth = victim.GetMaxHealth();
+        float fraction = config.HeavyElementalFraction.Value;
+        if (maxHealth <= 0 || fraction <= 0 || fraction > 1)
+            return;
+
+        var modifiers = victim.GetDamageModifiers(null);
+        var parts = new[]
+        {
+            (Element.Fire, HitData.DamageType.Fire, hit.m_damage.m_fire),
+            (Element.Frost, HitData.DamageType.Frost, hit.m_damage.m_frost),
+            (Element.Poison, HitData.DamageType.Poison, hit.m_damage.m_poison),
+        };
+        foreach (var (element, type, raw) in parts)
+        {
+            float effective = raw * DamageMultiplier(modifiers.GetModifier(type));
+            if (effective < fraction * maxHealth)
+                continue;
+            resistanceNeededUntil[element] = now + Math.Max(0.5f, config.ResistanceWindowSeconds.Value);
+            log($"Heavy {element} hit: {effective:0} of {maxHealth:0} max HP -> {element} resistance potion wanted");
+        }
+    }
+
+    /// <summary>Damage multiplier of a resistance level, as in vanilla HitData.ApplyModifier.</summary>
+    private static float DamageMultiplier(HitData.DamageModifier modifier) => modifier switch
+    {
+        HitData.DamageModifier.SlightlyResistant => 0.75f,
+        HitData.DamageModifier.Resistant => 0.5f,
+        HitData.DamageModifier.VeryResistant => 0.25f,
+        HitData.DamageModifier.SlightlyWeak => 1.25f,
+        HitData.DamageModifier.Weak => 1.5f,
+        HitData.DamageModifier.VeryWeak => 2f,
+        HitData.DamageModifier.Immune or HitData.DamageModifier.Ignore => 0f,
+        _ => 1f,
+    };
+
+    private ImmutableHashSet<Element> ResistanceNeeds(double now) => resistanceNeededUntil
+        .Where(need => need.Value > now)
+        .Select(need => need.Key)
+        .ToImmutableHashSet();
 
     private string? damageKey;
     private float healthBeforeHit;
@@ -511,7 +567,8 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         if (catalogKnown) return;
         var db = ObjectDB.instance;
         if (db == null || db.m_items is null || db.m_items.Count == 0) return;
-        var whitelist = new HashSet<string>(config.PotionWhitelist.Value.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0), StringComparer.Ordinal);
+        var whitelistText = config.PotionWhitelist.Value + (config.ResistanceEnabled.Value ? "," + config.ResistanceWhitelist.Value : "");
+        var whitelist = new HashSet<string>(whitelistText.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0), StringComparer.Ordinal);
         var list = new List<PotionDefinition>();
         var effects = new Dictionary<string, SE_Stats>(StringComparer.Ordinal);
         var found = new HashSet<string>(StringComparer.Ordinal);
@@ -529,7 +586,9 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
             bool hp = st.m_healthUpFront > 0 || st.m_healthOverTime > 0;
             bool sp = st.m_staminaUpFront > 0 || st.m_staminaOverTime > 0;
             bool eitr = st.m_eitrUpFront > 0 || st.m_eitrOverTime > 0;
-            if (hp == sp || eitr)
+            var resisted = ResistedElements(st);
+            bool resistance = !hp && !sp && !eitr && resisted.Count == 1;
+            if (!resistance && (hp == sp || eitr))
             {
                 skipped.Add($"{go.name}(hp={st.m_healthUpFront}+{st.m_healthOverTime}, "
                     + $"st={st.m_staminaUpFront}+{st.m_staminaOverTime}, eitr={st.m_eitrUpFront}+{st.m_eitrOverTime})");
@@ -538,10 +597,13 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
             // Exactly the vanilla predicate of Player.CanConsumeItem: same effect hash or same effect category blocks.
             var blocking = new List<string> { "se:" + st.NameHash() };
             if (!string.IsNullOrEmpty(st.m_category)) blocking.Add("cat:" + st.m_category);
-            var kind = hp ? ResourceKind.Health : ResourceKind.Stamina;
-            double? useful = hp ? st.m_healthUpFront + st.m_healthOverTime : st.m_staminaOverTimeIsFraction ? null : st.m_staminaUpFront + st.m_staminaOverTime;
+            var kind = resistance ? PotionKinds.ResistanceFor(resisted[0]) : hp ? PotionKind.Health : PotionKind.Stamina;
+            // Size = total amount restored; resistance potions have no size (only one kind of each).
+            double? useful = resistance ? null
+                : hp ? st.m_healthUpFront + st.m_healthOverTime
+                : st.m_staminaOverTimeIsFraction ? null : st.m_staminaUpFront + st.m_staminaOverTime;
             double upFront = hp ? st.m_healthUpFront : st.m_staminaUpFront;
-            double? delay = upFront > 0 ? 0 : hp ? st.m_healthOverTimeDuration : st.m_staminaOverTimeDuration;
+            double? delay = resistance || upFront > 0 ? 0 : hp ? st.m_healthOverTimeDuration : st.m_staminaOverTimeDuration;
             var arr = ImmutableArray.Create(blocking.ToArray());
             list.Add(new PotionDefinition(go.name, kind, bindings.BuildKey, "vanilla Player.CanConsumeItem+ConsumeItem@" + bindings.Sha256.Substring(0, 16) + "; effect " + st.name,
                 bindings.BuildAccepted, true, true, true, arr, arr, useful is > 0 ? useful : null, delay is >= 0 ? delay : null));
@@ -556,6 +618,29 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
             (whitelist.Except(found).Any() ? " | not in registry: " + string.Join(", ", whitelist.Except(found)) : ""));
     }
 
+    /// <summary>Fire, frost and poison damage that this effect makes the player resistant to.</summary>
+    private static List<Element> ResistedElements(SE_Stats effect)
+    {
+        var elements = new List<Element>();
+        if (effect.m_mods is null)
+            return elements;
+        foreach (var mod in effect.m_mods)
+        {
+            if (DamageMultiplier(mod.m_modifier) >= 1f)
+                continue;
+            Element? element = mod.m_type switch
+            {
+                HitData.DamageType.Fire => Element.Fire,
+                HitData.DamageType.Frost => Element.Frost,
+                HitData.DamageType.Poison => Element.Poison,
+                _ => null,
+            };
+            if (element is { } e && !elements.Contains(e))
+                elements.Add(e);
+        }
+        return elements;
+    }
+
     // ---------------- snapshot ----------------
     private static string Identity(ItemDrop.ItemData item) => RuntimeHelpers.GetHashCode(item).ToString("X8");
 
@@ -567,17 +652,17 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         return prefab != null ? prefab.name : "";
     }
 
-    private Recovery RecoveryFor(Player p, ResourceKind kind, double current, double max, double threshold)
+    private Recovery RecoveryFor(Player p, PotionKind kind, double current, double max, double threshold)
     {
         double pendingAmount = 0;
         foreach (var se in p.GetSEMan().GetStatusEffects())
         {
             if (se is not SE_Stats st) continue;
-            double amount = kind == ResourceKind.Health ? st.m_healthOverTime : st.m_staminaOverTime;
-            double duration = kind == ResourceKind.Health ? st.m_healthOverTimeDuration : st.m_staminaOverTimeDuration;
+            double amount = kind == PotionKind.Health ? st.m_healthOverTime : st.m_staminaOverTime;
+            double duration = kind == PotionKind.Health ? st.m_healthOverTimeDuration : st.m_staminaOverTimeDuration;
             if (amount <= 0) continue;
             if (duration <= 0) return Recovery.Unknown;
-            if (kind == ResourceKind.Stamina && st.m_staminaOverTimeIsFraction) amount *= max;
+            if (kind == PotionKind.Stamina && st.m_staminaOverTimeIsFraction) amount *= max;
             double elapsed = st.GetDuration() - st.GetRemaningTime();
             pendingAmount += amount * Mathf.Clamp01((float)((duration - elapsed) / duration));
         }
@@ -641,36 +726,42 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         bool takeInput = bindings.TakeInput is not null && bindings.TakeInput(p);
         bool context = takeInput && !p.IsAttached() && !p.InEmote() && p.GetDoodadController() == null && !p.InPlaceMode() &&
             !Hud.InRadial() && Application.isFocused && !ExternalSuspend && !p.IsTeleporting() && !p.InCutscene() && !p.IsDebugFlying();
-        bool manual = manualIntentThisCycle || now - lastManualDodge < 0.3 || now - lastManualHotbar < 0.3;
+        bool manual = manualIntentThisCycle || now - lastManualDodge < 0.3 || now - lastManualItemUse < 0.3;
         float queued = bindings.QueuedDodge(p);
         bool inDodge = p.InDodge();
         bool canDodge = bindings.DodgeStaminaUse is not null && !float.IsNaN(queued) && queued <= 0 && p.IsOnGround() && !p.IsDead() && !p.InAttack() &&
             !p.IsEncumbered() && !inDodge && !p.IsStaggering() && p.HaveStamina(bindings.DodgeStaminaUse(p));
 
-        // Hotbar 1..8 = inventory (slot-1, 0), as in vanilla Player.UseHotbarItem.
+        // Every stack in the inventory grid. Row 0, columns 0..7 are the hotbar keys 1..8.
         var inv = p.GetInventory();
-        var hotbar = new List<HotbarItem>(8);
-        List<string>? diag = null;
+        var items = new List<InventoryItem>();
+        var potionsSeen = new List<string>();
         int signature = 17;
-        for (int slot = 1; slot <= 8; slot++)
+        foreach (var item in inv.GetAllItems())
         {
-            var item = inv.GetItemAt(slot - 1, 0);
             if (item is null) continue;
             var prefab = ItemPrefab(item);
-            string shown = prefab.Length == 0 ? "?" + item.m_shared.m_name : prefab;
-            string inCatalog = catalogEffects.ContainsKey(prefab) ? ",catalog" : "";
-            (diag ??= new()).Add($"{slot}={shown}[{item.m_shared.m_itemType}{inCatalog}]");
             if (prefab.Length == 0) continue;
+            int x = item.m_gridPos.x, y = item.m_gridPos.y;
+            bool inCatalog = catalogEffects.ContainsKey(prefab);
             bool consumable = item.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Consumable &&
                 (Game.m_worldLevel <= 0 || item.m_worldLevel >= Game.m_worldLevel); // Humanoid.CanConsumeItem
             var id = Identity(item);
-            hotbar.Add(new HotbarItem(slot, id, prefab, item.m_stack, K(consumable && catalogEffects.ContainsKey(prefab))));
-            signature = signature * 31 + slot * 7919 + id.GetHashCode() * 13 + item.m_stack;
+            items.Add(new InventoryItem(x, y, id, prefab, item.m_stack, K(consumable && inCatalog)));
+            signature = signature * 31 + (x * 97 + y) * 7919 + id.GetHashCode() * 13 + item.m_stack;
+            if (inCatalog) potionsSeen.Add($"{prefab}x{item.m_stack}@{x},{y}");
         }
-        if (signature != hotbarSignature)
+        if (signature != inventorySignature)
         {
-            hotbarSignature = signature; inventoryRevision++;
-            log("Hotbar: " + (diag is null ? "empty" : string.Join(" ", diag)));
+            inventorySignature = signature;
+            inventoryRevision++;
+            // Log only when the potions change, not on every item picked up.
+            string potionsLog = potionsSeen.Count == 0 ? "none" : string.Join(" ", potionsSeen.OrderBy(x => x, StringComparer.Ordinal));
+            if (potionsLog != lastPotionsLog)
+            {
+                lastPotionsLog = potionsLog;
+                log("Potions in inventory: " + potionsLog);
+            }
         }
 
         var effects = new List<string>();
@@ -705,9 +796,10 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
             LastVerifiedThreatTime = double.IsNaN(lastThreatTime) || lastThreatTime > now ? null : lastThreatTime,
             Health = new Resource(health, maxHealth),
             Stamina = new Resource(stamina, maxStamina),
-            HealthRecovery = maxHealth > 0 ? RecoveryFor(p, ResourceKind.Health, health, maxHealth, config.HealthThreshold.Value) : Recovery.Unknown,
-            StaminaRecovery = maxStamina > 0 ? RecoveryFor(p, ResourceKind.Stamina, stamina, maxStamina, config.StaminaThreshold.Value) : Recovery.Unknown,
-            Hotbar = hotbar.ToImmutableArray(),
+            HealthRecovery = maxHealth > 0 ? RecoveryFor(p, PotionKind.Health, health, maxHealth, config.HealthThreshold.Value) : Recovery.Unknown,
+            StaminaRecovery = maxStamina > 0 ? RecoveryFor(p, PotionKind.Stamina, stamina, maxStamina, config.StaminaThreshold.Value) : Recovery.Unknown,
+            Inventory = items.ToImmutableArray(),
+            ResistanceNeeded = ResistanceNeeds(now),
             ActiveEffects = effects.ToImmutableHashSet(),
             Catalog = catalog,
             Threats = threats.ToImmutableArray(),
@@ -801,29 +893,43 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
         return bindings.QueuedDodge(p) > 0 ? Receipt.Submitted : Receipt.Rejected;
     }
 
-    public Receipt RequestHotbarPotion(PotionRequest request)
+    public Receipt RequestPotion(PotionRequest request)
     {
         var p = player;
-        if (p is null || !IsLocal(p) || request.Slot < 1 || request.Slot > 8) return Receipt.NotSubmitted;
-        var item = p.GetInventory().GetItemAt(request.Slot - 1, 0);
+        if (p is null || !IsLocal(p) || request.X < 0 || request.Y < 0) return Receipt.NotSubmitted;
+        var inventory = p.GetInventory();
+        var item = inventory.GetItemAt(request.X, request.Y);
+        // Only the exact stack the decision was made on: anything moved in between is not touched.
         if (item is null || Identity(item) != request.ItemIdentity || ItemPrefab(item) != request.Prefab) return Receipt.NotSubmitted;
-        // Humanoid.UseItem first offers the item to a hovered Interactable (e.g. an item stand): never risk that.
-        var hover = p.GetHoverObject();
-        if (hover != null && hover.GetComponentInParent<Interactable>() != null) return Receipt.NotSubmitted;
         consumeObserved = null;
         inGateway = true;
-        try { p.UseHotbarItem(request.Slot); }
+        // Same call as right-clicking the item in the inventory. fromInventoryGui = true also skips vanilla's
+        // "use it on what you are looking at" step, so a potion never ends up on an item stand or similar.
+        try { p.UseItem(inventory, item, true); }
         finally { inGateway = false; }
         Requests++;
         if (LastDecisionInFlight is { } d2) NoteAction(d2);
-        telemetry.Write("submitted", epoch, "Potion", request.Prefab, request.Slot, request.Id.Sequence);
+        telemetry.Write("submitted", epoch, "Potion", request.Prefab, $"{request.X},{request.Y}", request.Id.Sequence);
         if (consumeObserved is bool consumed)
         {
             engine.Ledger.Observe(request.Id, consumed, Math.Max(Mono, engine.Ledger.LastMonotonicTime), CurrentSettings);
             telemetry.Write(consumed ? "confirmed" : "rejected", epoch, request.Prefab);
+            if (consumed)
+                ResistanceTaken(request.Prefab);
             return consumed ? Receipt.Submitted : Receipt.Rejected;
         }
         return Receipt.Rejected; // ConsumeItem was never reached: nothing was used.
+    }
+
+    /// <summary>A resistance potion was drunk: that element no longer asks for one.</summary>
+    private void ResistanceTaken(string prefab)
+    {
+        var definition = catalog.FirstOrDefault(potion => potion.Prefab == prefab);
+        if (definition is null || !PotionKinds.IsResistance(definition.Kind))
+            return;
+        foreach (Element element in PotionKinds.Elements)
+            if (PotionKinds.ResistanceFor(element) == definition.Kind)
+                resistanceNeededUntil.Remove(element);
     }
 
     // No synthetic input is ever injected (requests use the vanilla request entries directly), so nothing to release.

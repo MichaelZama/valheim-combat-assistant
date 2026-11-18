@@ -34,9 +34,16 @@ public sealed class ActionLedger
         {
             if (decision.Direction is null || !Enum.IsDefined(decision.Direction.Value) || decision.Threat is null) return null;
         }
-        else if (decision.Item is not { Slot: >= 1 and <= 8, Quantity: > 0, CanConsume: Knowledge.Yes } item ||
-            string.IsNullOrWhiteSpace(item.Identity) || decision.Potion is null || item.Prefab != decision.Potion.Prefab ||
-            (decision.Kind == ActionKind.HealthPotion ? ResourceKind.Health : ResourceKind.Stamina) != decision.Potion.Kind) return null;
+        else
+        {
+            // A potion request must name one exact, consumable stack whose kind matches the action.
+            bool validItem = decision.Item is { ValidPosition: true, Quantity: > 0, CanConsume: Knowledge.Yes } item
+                && !string.IsNullOrWhiteSpace(item.Identity)
+                && decision.Potion is not null
+                && item.Prefab == decision.Potion.Prefab
+                && PotionKinds.ActionFor(decision.Potion.Kind) == decision.Kind;
+            if (!validItem) return null;
+        }
         lastCycle = decision.Cycle;
         Decision = decision;
         Id = new(epoch, ++sequence);
@@ -159,7 +166,7 @@ public sealed class AssistantEngine
         {
             var receipt = decision.Kind == ActionKind.Dodge
                 ? gateway.RequestDodge(new(id.Value, decision.Direction!.Value, decision.Deadline))
-                : gateway.RequestHotbarPotion(new(id.Value, decision.Item!.Slot, decision.Item.Identity, decision.Item.Prefab, decision.Deadline));
+                : gateway.RequestPotion(new(id.Value, decision.Item!.X, decision.Item.Y, decision.Item.Identity, decision.Item.Prefab, decision.Deadline));
             Ledger.Record(id.Value, receipt, fresh.MonotonicTime, settings);
         }
         catch (Exception ex)

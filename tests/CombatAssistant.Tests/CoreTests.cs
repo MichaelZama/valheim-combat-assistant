@@ -7,7 +7,7 @@ namespace CombatAssistant.Tests;
 /// <summary>Synthetic test data. None of it is a real Valheim profile.</summary>
 public static class Samples
 {
-    public static PotionDefinition Potion(ResourceKind kind = ResourceKind.Health, string prefab = "test.hp") =>
+    public static PotionDefinition Potion(PotionKind kind = PotionKind.Health, string prefab = "test.hp") =>
         new(prefab, kind, "synthetic", "test-only", true, true, true, true, [], [], UsefulRecovery: 40, RecoveryDelay: 0);
 
     /// <summary>A snapshot where everything is allowed: low health and stamina, potions in slots 1 and 8, one safe direction.</summary>
@@ -31,10 +31,32 @@ public static class Samples
         Stamina = new(25, 100),
         HealthRecovery = Recovery.None,
         StaminaRecovery = Recovery.None,
-        Catalog = [Potion(), Potion(ResourceKind.Stamina, "test.sp")],
-        Hotbar = [new(1, "hp-id", "test.hp", 2, Knowledge.Yes), new(8, "sp-id", "test.sp", 2, Knowledge.Yes)],
+        Catalog = [Potion(), Potion(PotionKind.Stamina, "test.sp")],
+        Inventory = [new(0, 0, "hp-id", "test.hp", 2, Knowledge.Yes), new(7, 0, "sp-id", "test.sp", 2, Knowledge.Yes)],
         Timing = new(LatencyMin: 0, LatencyMax: 0, IStart: 0, IEnd: 1, Margin: 0, Verified: true),
         Directions = [new(Direction.Left, Knowledge.Yes, 0, 0)],
+    };
+
+    /// <summary>
+    /// Full health and stamina, with one fire, frost and poison resistance potion in row 2 of the backpack.
+    /// Each potion is blocked by its own effect (<c>se:fire</c>, <c>se:frost</c>, <c>se:poison</c>).
+    /// </summary>
+    public static WorldSnapshot WithResistances() => Snapshot() with
+    {
+        Health = new(100, 100),
+        Stamina = new(100, 100),
+        Catalog =
+        [
+            Potion(PotionKind.FireResistance, "test.fire") with { BlockingEffects = ["se:fire"], UsefulRecovery = null },
+            Potion(PotionKind.FrostResistance, "test.frost") with { BlockingEffects = ["se:frost"], UsefulRecovery = null },
+            Potion(PotionKind.PoisonResistance, "test.poison") with { BlockingEffects = ["se:poison"], UsefulRecovery = null },
+        ],
+        Inventory =
+        [
+            new(0, 2, "fire-id", "test.fire", 1, Knowledge.Yes),
+            new(1, 2, "frost-id", "test.frost", 1, Knowledge.Yes),
+            new(2, 2, "poison-id", "test.poison", 1, Knowledge.Yes),
+        ],
     };
 
     /// <summary>A calibrated, certain hit landing between 10.2 and 10.3 s.</summary>
@@ -53,9 +75,15 @@ public sealed class FakeGateway : IVanillaActionGateway
     public bool Throw;
     public Receipt Result = Receipt.Submitted;
     public readonly HashSet<RequestId> Ids = [];
+    public PotionRequest? LastPotion;
 
     public Receipt RequestDodge(DodgeRequest request) => Send(request.Id);
-    public Receipt RequestHotbarPotion(PotionRequest request) => Send(request.Id);
+
+    public Receipt RequestPotion(PotionRequest request)
+    {
+        LastPotion = request;
+        return Send(request.Id);
+    }
     public void ReleaseSyntheticContribution() => Releases++;
 
     private Receipt Send(RequestId id)
@@ -116,13 +144,14 @@ public class CoreTests
     }
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(8, true)]
-    [InlineData(0, false)]
-    [InlineData(9, false)]
-    public void Only_hotbar_slots_1_to_8_are_used(int slot, bool expected)
+    [InlineData(0, 0, true)]  // hotbar key 1
+    [InlineData(7, 0, true)]  // hotbar key 8
+    [InlineData(3, 2, true)]  // backpack
+    [InlineData(-1, 0, false)]
+    [InlineData(0, -1, false)]
+    public void Any_inventory_position_is_used(int x, int y, bool expected)
     {
-        var snapshot = Samples.Snapshot() with { Hotbar = [new(slot, "id", "test.hp", 1, Knowledge.Yes)] };
+        var snapshot = Samples.Snapshot() with { Inventory = [new(x, y, "id", "test.hp", 1, Knowledge.Yes)] };
 
         Assert.Equal(expected, !PotionPlanner.Plan(snapshot, new()).IsNone);
     }
@@ -141,7 +170,7 @@ public class CoreTests
     public void Cooldowns_can_block_one_way_only()
     {
         var health = Samples.Potion() with { BlockingEffects = ["hp-block"] };
-        var stamina = Samples.Potion(ResourceKind.Stamina, "test.sp") with { BlockingEffects = ["hp-block", "sp-block"] };
+        var stamina = Samples.Potion(PotionKind.Stamina, "test.sp") with { BlockingEffects = ["hp-block", "sp-block"] };
 
         var staminaActive = Samples.Snapshot() with { ActiveEffects = ImmutableHashSet.Create("sp-block") };
         Assert.Equal(Readiness.Ready, Cooldowns.Get(health, staminaActive));
@@ -170,16 +199,152 @@ public class CoreTests
     }
 
     [Fact]
-    public void Lowest_slot_wins_a_tie_and_ambiguous_catalog_is_skipped()
+    public void Smallest_potion_is_drunk_first_wherever_it_is()
     {
         var snapshot = Samples.Snapshot() with
         {
-            Hotbar = [new(8, "b", "test.hp", 1, Knowledge.Yes), new(1, "a", "test.hp", 1, Knowledge.Yes)]
+            Catalog =
+            [
+                Samples.Potion(prefab: "minor") with { UsefulRecovery = 50 },
+                Samples.Potion(prefab: "medium") with { UsefulRecovery = 75 },
+                Samples.Potion(prefab: "major") with { UsefulRecovery = 100 },
+            ],
+            Inventory =
+            [
+                new(0, 0, "a", "major", 1, Knowledge.Yes),
+                new(1, 0, "b", "medium", 1, Knowledge.Yes),
+                new(5, 3, "c", "minor", 1, Knowledge.Yes), // deep in the backpack
+            ]
         };
-        Assert.Equal(1, PotionPlanner.Plan(snapshot, new()).Item!.Slot);
 
-        snapshot = snapshot with { Catalog = [Samples.Potion(), Samples.Potion()] };
+        Assert.Equal("minor", PotionPlanner.Plan(snapshot, new()).Item!.Prefab);
+
+        // With the small one gone, the next size up.
+        snapshot = snapshot with { Inventory = snapshot.Inventory.RemoveAt(2) };
+        Assert.Equal("medium", PotionPlanner.Plan(snapshot, new()).Item!.Prefab);
+    }
+
+    [Fact]
+    public void Same_size_prefers_the_hotbar_then_inventory_order()
+    {
+        var snapshot = Samples.Snapshot() with
+        {
+            Inventory =
+            [
+                new(2, 1, "backpack", "test.hp", 1, Knowledge.Yes),
+                new(6, 0, "hotbar-7", "test.hp", 1, Knowledge.Yes),
+                new(3, 0, "hotbar-4", "test.hp", 1, Knowledge.Yes),
+            ]
+        };
+        Assert.Equal("hotbar-4", PotionPlanner.Plan(snapshot, new()).Item!.Identity);
+
+        snapshot = snapshot with { Inventory = [new(4, 2, "row-2", "test.hp", 1, Knowledge.Yes), new(7, 1, "row-1", "test.hp", 1, Knowledge.Yes)] };
+        Assert.Equal("row-1", PotionPlanner.Plan(snapshot, new()).Item!.Identity);
+    }
+
+    [Fact]
+    public void Unknown_size_comes_after_known_sizes()
+    {
+        var snapshot = Samples.Snapshot() with
+        {
+            Catalog = [Samples.Potion(prefab: "unknown") with { UsefulRecovery = null }, Samples.Potion(prefab: "known") with { UsefulRecovery = 200 }],
+            Inventory = [new(0, 0, "u", "unknown", 1, Knowledge.Yes), new(1, 0, "k", "known", 1, Knowledge.Yes)]
+        };
+
+        Assert.Equal("known", PotionPlanner.Plan(snapshot, new()).Item!.Prefab);
+    }
+
+    [Fact]
+    public void Two_stacks_on_one_position_or_ambiguous_catalog_are_skipped()
+    {
+        var snapshot = Samples.Snapshot() with
+        {
+            Inventory = [new(0, 0, "a", "test.hp", 1, Knowledge.Yes), new(0, 0, "b", "test.hp", 1, Knowledge.Yes)]
+        };
         Assert.True(PotionPlanner.Plan(snapshot, new()).IsNone);
+
+        snapshot = Samples.Snapshot() with { Catalog = [Samples.Potion(), Samples.Potion()] };
+        Assert.True(PotionPlanner.Plan(snapshot, new()).IsNone);
+    }
+
+    // ---- Resistance potions ----
+
+    [Theory]
+    [InlineData(Element.Fire, PotionKind.FireResistance)]
+    [InlineData(Element.Frost, PotionKind.FrostResistance)]
+    [InlineData(Element.Poison, PotionKind.PoisonResistance)]
+    public void Heavy_elemental_hit_drinks_the_matching_resistance(Element element, PotionKind expected)
+    {
+        var snapshot = Samples.WithResistances() with { ResistanceNeeded = ImmutableHashSet.Create(element) };
+
+        var decision = PotionPlanner.Plan(snapshot, new());
+
+        Assert.Equal(ActionKind.ResistancePotion, decision.Kind);
+        Assert.Equal(expected, decision.Potion!.Kind);
+    }
+
+    [Fact]
+    public void No_heavy_elemental_hit_means_no_resistance_potion()
+    {
+        Assert.True(PotionPlanner.Plan(Samples.WithResistances(), new()).IsNone);
+    }
+
+    [Fact]
+    public void Resistance_on_cooldown_is_not_drunk()
+    {
+        var snapshot = Samples.WithResistances() with
+        {
+            ResistanceNeeded = ImmutableHashSet.Create(Element.Fire),
+            ActiveEffects = ImmutableHashSet.Create("se:fire"),
+        };
+
+        Assert.True(PotionPlanner.Plan(snapshot, new()).IsNone);
+    }
+
+    [Fact]
+    public void Low_health_comes_before_resistance_and_resistance_before_stamina()
+    {
+        var snapshot = Samples.Snapshot() with
+        {
+            Catalog = [.. Samples.WithResistances().Catalog, Samples.Potion(), Samples.Potion(PotionKind.Stamina, "test.sp")],
+            Inventory =
+            [
+                .. Samples.WithResistances().Inventory,
+                new(0, 0, "hp", "test.hp", 1, Knowledge.Yes),
+                new(1, 0, "sp", "test.sp", 1, Knowledge.Yes),
+            ],
+            ResistanceNeeded = ImmutableHashSet.Create(Element.Poison),
+            InVerifiedCombat = true,
+        };
+        Assert.Equal(ActionKind.HealthPotion, PotionPlanner.Plan(snapshot, new()).Kind);
+
+        snapshot = snapshot with { Health = new(100, 100) };
+        Assert.Equal(ActionKind.ResistancePotion, PotionPlanner.Plan(snapshot, new()).Kind);
+
+        snapshot = snapshot with { ResistanceNeeded = ImmutableHashSet<Element>.Empty };
+        Assert.Equal(ActionKind.StaminaPotion, PotionPlanner.Plan(snapshot, new()).Kind);
+    }
+
+    [Fact]
+    public void Resistance_potions_can_be_turned_off()
+    {
+        var snapshot = Samples.WithResistances() with { ResistanceNeeded = ImmutableHashSet.Create(Element.Frost) };
+
+        Assert.True(PotionPlanner.Plan(snapshot, new() { AutoResistanceEnabled = false }).IsNone);
+    }
+
+    [Fact]
+    public void A_resistance_request_is_sent_with_its_inventory_position()
+    {
+        var snapshot = Samples.WithResistances() with { ResistanceNeeded = ImmutableHashSet.Create(Element.Frost) };
+        var gateway = new FakeGateway();
+        var engine = new AssistantEngine(gateway);
+
+        var decision = engine.Step(snapshot, Samples.Live, () => snapshot);
+
+        Assert.Equal(ActionKind.ResistancePotion, decision.Kind);
+        Assert.Equal(1, gateway.Sends);
+        Assert.Equal((1, 2), (gateway.LastPotion!.X, gateway.LastPotion.Y));
     }
 
     // ---- Dodge ----
@@ -307,7 +472,7 @@ public class CoreTests
         {
             "manual" => snapshot with { ManualOverride = Knowledge.Yes },
             "epoch" => snapshot with { Epoch = 2 },
-            "slot" => snapshot with { Hotbar = [new(1, "different", "test.hp", 2, Knowledge.Yes)] },
+            "slot" => snapshot with { Inventory = [new(0, 0, "different", "test.hp", 2, Knowledge.Yes)] },
             "effects" => snapshot with { EffectsKnown = false },
             "revision" => snapshot with { Revision = new(1, 2, 3, 4) },
             _ => snapshot with { Health = new(90, 100) },

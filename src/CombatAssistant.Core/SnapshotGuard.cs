@@ -28,9 +28,10 @@ public static class SnapshotGuard
     public static WorldSnapshot ForPlanning(WorldSnapshot snapshot)
     {
         bool threatsKnown = !snapshot.Threats.IsDefault && snapshot.Threats.All(ThreatValid);
-        bool potionsKnown = !snapshot.Hotbar.IsDefault && snapshot.Hotbar.All(item => item is not null) &&
+        bool potionsKnown = !snapshot.Inventory.IsDefault && snapshot.Inventory.All(item => item is not null) &&
             !snapshot.Catalog.IsDefault && snapshot.Catalog.All(item => item is not null) &&
-            snapshot.ActiveEffects is not null && snapshot.ActiveEffects.All(id => !string.IsNullOrWhiteSpace(id));
+            snapshot.ActiveEffects is not null && snapshot.ActiveEffects.All(id => !string.IsNullOrWhiteSpace(id)) &&
+            snapshot.ResistanceNeeded is not null;
         bool directionsKnown = !snapshot.Directions.IsDefault && snapshot.Directions.All(item => item is not null);
         return snapshot with
         {

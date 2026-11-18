@@ -11,9 +11,38 @@ public enum Knowledge { Unknown, No, Yes }
 /// <summary>Whether a potion can be drunk right now according to vanilla cooldown rules.</summary>
 public enum Readiness { Unknown, Blocked, Ready }
 
-public enum ResourceKind { Health, Stamina }
+/// <summary>What a potion is for.</summary>
+public enum PotionKind { Health, Stamina, FireResistance, FrostResistance, PoisonResistance }
 
-public enum ActionKind { None, Dodge, HealthPotion, StaminaPotion }
+/// <summary>Elemental damage a resistance potion can protect from.</summary>
+public enum Element { Fire, Frost, Poison }
+
+public enum ActionKind { None, Dodge, HealthPotion, StaminaPotion, ResistancePotion }
+
+/// <summary>Mappings between elements, potion kinds and actions.</summary>
+public static class PotionKinds
+{
+    /// <summary>Elements in the order they are checked, so decisions are always the same.</summary>
+    public static readonly Element[] Elements = [Element.Fire, Element.Frost, Element.Poison];
+
+    public static PotionKind ResistanceFor(Element element) => element switch
+    {
+        Element.Fire => PotionKind.FireResistance,
+        Element.Frost => PotionKind.FrostResistance,
+        _ => PotionKind.PoisonResistance,
+    };
+
+    public static bool IsResistance(PotionKind kind) =>
+        kind is PotionKind.FireResistance or PotionKind.FrostResistance or PotionKind.PoisonResistance;
+
+    /// <summary>The action that drinks a potion of this kind.</summary>
+    public static ActionKind ActionFor(PotionKind kind) => kind switch
+    {
+        PotionKind.Health => ActionKind.HealthPotion,
+        PotionKind.Stamina => ActionKind.StaminaPotion,
+        _ => ActionKind.ResistancePotion,
+    };
+}
 
 /// <summary>Dodge direction relative to the player.</summary>
 public enum Direction { Left, Right, Back, Forward }
@@ -58,6 +87,9 @@ public sealed record Settings
     public bool AutoDodgeEnabled { get; init; } = true;
     public bool AutoPotionEnabled { get; init; } = true;
 
+    /// <summary>Drink fire, frost or poison resistance potions after a heavy elemental hit (needs potions enabled too).</summary>
+    public bool AutoResistanceEnabled { get; init; } = true;
+
     /// <summary>Drink a health potion at or below this health ratio.</summary>
     public double HealthThreshold { get; init; } = .30;
 
@@ -96,11 +128,11 @@ public sealed record Settings
 /// <param name="Evidence">Where the definition came from, for diagnostics.</param>
 /// <param name="BlockingEffects">Active effects (by id or category) that make vanilla refuse this potion.</param>
 /// <param name="BlocksPotions">Potions this one blocks once drunk.</param>
-/// <param name="UsefulRecovery">Amount restored, when known; used to rank candidates.</param>
-/// <param name="RecoveryDelay">Seconds before the recovery starts, when known; used to rank candidates.</param>
+/// <param name="UsefulRecovery">Total amount restored, when known: the potion's size. Smaller potions are used first.</param>
+/// <param name="RecoveryDelay">Seconds before the recovery starts, when known.</param>
 public sealed record PotionDefinition(
     string Prefab,
-    ResourceKind Kind,
+    PotionKind Kind,
     string BuildKey,
     string Evidence,
     bool Verified,
@@ -126,10 +158,18 @@ public sealed record PotionDefinition(
         && (RecoveryDelay is null || (double.IsFinite(RecoveryDelay.Value) && RecoveryDelay >= 0));
 }
 
-/// <summary>An item in hotbar slot 1..8.</summary>
+/// <summary>An item in the player's inventory grid.</summary>
+/// <param name="X">Column, from 0. Hotbar keys 1..8 are columns 0..7 of row 0.</param>
+/// <param name="Y">Row, from 0. Row 0 is the hotbar row.</param>
 /// <param name="Identity">Stable id of this exact stack, to detect a swap between decision and commit.</param>
 /// <param name="CanConsume">Whether vanilla would accept it right now.</param>
-public sealed record HotbarItem(int Slot, string Identity, string Prefab, int Quantity, Knowledge CanConsume);
+public sealed record InventoryItem(int X, int Y, string Identity, string Prefab, int Quantity, Knowledge CanConsume)
+{
+    /// <summary>True for the eight slots reachable with the number keys.</summary>
+    public bool InHotbar => Y == 0 && X is >= 0 and < 8;
+
+    public bool ValidPosition => X >= 0 && Y >= 0;
+}
 
 /// <summary>A possible dodge direction.</summary>
 /// <param name="PathSafe">Whether the whole dodge path is free (walls, drops, water).</param>
@@ -213,7 +253,12 @@ public sealed record WorldSnapshot
     public Resource Stamina { get; init; }
     public Recovery HealthRecovery { get; init; }
     public Recovery StaminaRecovery { get; init; }
-    public ImmutableArray<HotbarItem> Hotbar { get; init; } = ImmutableArray<HotbarItem>.Empty;
+    /// <summary>Every item in the player's inventory grid, hotbar included.</summary>
+    public ImmutableArray<InventoryItem> Inventory { get; init; } = ImmutableArray<InventoryItem>.Empty;
+
+    /// <summary>Elements of heavy hits taken recently, for which a resistance potion would help.</summary>
+    public ImmutableHashSet<Element> ResistanceNeeded { get; init; } = ImmutableHashSet<Element>.Empty;
+
     public ImmutableHashSet<string> ActiveEffects { get; init; } = ImmutableHashSet<string>.Empty;
     public ImmutableArray<PotionDefinition> Catalog { get; init; } = ImmutableArray<PotionDefinition>.Empty;
     public ImmutableArray<Threat> Threats { get; init; } = ImmutableArray<Threat>.Empty;
@@ -242,7 +287,7 @@ public sealed record Decision(
     Revision Revision,
     double Target,
     double Deadline,
-    HotbarItem? Item = null,
+    InventoryItem? Item = null,
     PotionDefinition? Potion = null,
     Direction? Direction = null,
     ThreatKey? Threat = null)
@@ -259,17 +304,20 @@ public readonly record struct RequestId(long Epoch, long Sequence);
 
 public sealed record DodgeRequest(RequestId Id, Direction Direction, double Deadline);
 
-public sealed record PotionRequest(RequestId Id, int Slot, string ItemIdentity, string Prefab, double Deadline);
+/// <summary>Drink the item at inventory position (<paramref name="X"/>, <paramref name="Y"/>), if it is still that exact stack.</summary>
+public sealed record PotionRequest(RequestId Id, int X, int Y, string ItemIdentity, string Prefab, double Deadline);
 
 /// <summary>
 /// The only way the assistant acts on the game. The adapter implements it with the same entry points
-/// vanilla uses for keyboard input, so the game applies all its normal rules.
+/// vanilla uses for player input, so the game applies all its normal rules.
 /// </summary>
 public interface IVanillaActionGateway
 {
+    /// <summary>Same entry point as the dodge key.</summary>
     Receipt RequestDodge(DodgeRequest request);
 
-    Receipt RequestHotbarPotion(PotionRequest request);
+    /// <summary>Same entry point as right-clicking the item in the inventory.</summary>
+    Receipt RequestPotion(PotionRequest request);
 
     /// <summary>Undo any input the assistant added. The Valheim adapter injects none, so it does nothing there.</summary>
     void ReleaseSyntheticContribution();

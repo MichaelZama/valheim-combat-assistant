@@ -13,10 +13,10 @@ public class RobustnessTests
         var s = Samples.Snapshot();
         s = missing switch
         {
-            "hotbar" => s with { Hotbar = default },
+            "hotbar" => s with { Inventory = default },
             "catalog" => s with { Catalog = default },
             "effects" => s with { ActiveEffects = null! },
-            "item" => s with { Hotbar = [null!] },
+            "item" => s with { Inventory = [null!] },
             _ => s with { Catalog = [null!] }
         };
         Assert.True(PotionPlanner.Plan(s, new()).IsNone);
@@ -228,7 +228,7 @@ public class RobustnessTests
     private sealed class CleanupFailureGateway : IVanillaActionGateway
     {
         public Receipt RequestDodge(DodgeRequest request) => throw new Xunit.Sdk.XunitException("Must not submit");
-        public Receipt RequestHotbarPotion(PotionRequest request) => throw new Xunit.Sdk.XunitException("Must not submit");
+        public Receipt RequestPotion(PotionRequest request) => throw new Xunit.Sdk.XunitException("Must not submit");
         public void ReleaseSyntheticContribution() => throw new InvalidOperationException("Cleanup failure");
     }
 
@@ -237,7 +237,7 @@ public class RobustnessTests
         public Action<RequestId>? Callback;
         public int Cleanups;
         public Receipt RequestDodge(DodgeRequest request) => Send(request.Id);
-        public Receipt RequestHotbarPotion(PotionRequest request) => Send(request.Id);
+        public Receipt RequestPotion(PotionRequest request) => Send(request.Id);
         private Receipt Send(RequestId id) { Callback!(id); throw new InvalidOperationException("After confirmation"); }
         public void ReleaseSyntheticContribution() => Cleanups++;
     }

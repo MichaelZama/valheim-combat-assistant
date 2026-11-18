@@ -9,7 +9,7 @@ public enum PotionStatus { Unknown, NotDetected, Ready, Cooldown, Unavailable }
 public sealed record OverlayPreferences(bool DodgeEnabled = true, bool PotionsEnabled = false);
 public sealed record PotionView(PotionStatus Status, long? DetectedCount, long? UsableCount);
 public sealed record OverlayObservation(WorldSnapshot? Snapshot = null,
-    Knowledge HotbarKnown = Knowledge.Unknown, Knowledge CatalogKnown = Knowledge.Unknown,
+    Knowledge InventoryKnown = Knowledge.Unknown, Knowledge CatalogKnown = Knowledge.Unknown,
     Knowledge ServiceAvailable = Knowledge.Unknown);
 public sealed record OverlayView(bool Visible, bool Interactive, ServiceStatus Service, bool DryRun,
     bool DodgeRequested, bool PotionsRequested, FeatureStatus Dodge, FeatureStatus Potions,
@@ -79,20 +79,21 @@ public sealed class OverlayController
         return new(Visible, Interactive, service, settings.DryRun, Preferences.DodgeEnabled, Preferences.PotionsEnabled,
             Feature(Preferences.DodgeEnabled, snapshot?.DodgeCapability == true),
             Feature(Preferences.PotionsEnabled, snapshot?.PotionCapability == true),
-            PotionSummary.Build(observation, ResourceKind.Health), PotionSummary.Build(observation, ResourceKind.Stamina));
+            PotionSummary.Build(observation, PotionKind.Health), PotionSummary.Build(observation, PotionKind.Stamina));
     }
 }
 
 public static class PotionSummary
 {
-    public static PotionView Build(OverlayObservation observation, ResourceKind kind)
+    public static PotionView Build(OverlayObservation observation, PotionKind kind)
     {
         var s = observation.Snapshot;
-        if (!Enum.IsDefined(kind) || !SnapshotGuard.HeaderValid(s) || observation.HotbarKnown != Knowledge.Yes ||
-            observation.CatalogKnown != Knowledge.Yes || s!.Hotbar.IsDefault || s.Catalog.IsDefault ||
-            s.Hotbar.Any(x => x is null) || s.Catalog.Any(x => x is null)) return new(PotionStatus.Unknown, null, null);
-        var slots = s.Hotbar.Where(x => x.Slot is >= 1 and <= 8).ToArray();
-        if (slots.GroupBy(x => x.Slot).Any(x => x.Count() != 1) ||
+        if (!Enum.IsDefined(kind) || !SnapshotGuard.HeaderValid(s) || observation.InventoryKnown != Knowledge.Yes ||
+            observation.CatalogKnown != Knowledge.Yes || s!.Inventory.IsDefault || s.Catalog.IsDefault ||
+            s.Inventory.Any(x => x is null) || s.Catalog.Any(x => x is null)) return new(PotionStatus.Unknown, null, null);
+        // Every inventory position counts, hotbar included; two stacks on the same position mean corrupt data.
+        var slots = s.Inventory.Where(x => x.ValidPosition).ToArray();
+        if (slots.GroupBy(x => (x.X, x.Y)).Any(x => x.Count() != 1) ||
             slots.Any(x => x.Quantity <= 0 || string.IsNullOrWhiteSpace(x.Identity) || string.IsNullOrWhiteSpace(x.Prefab)))
             return new(PotionStatus.Unknown, null, null);
         long detected = 0, usable = 0;

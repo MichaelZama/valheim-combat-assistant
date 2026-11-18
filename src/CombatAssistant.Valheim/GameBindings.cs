@@ -40,7 +40,7 @@ internal sealed class GameBindings
     public AccessTools.FieldRef<Player, float>? QueuedDodgeTimer; // Player.m_queuedDodgeTimer (read only)
 
     // Hook targets.
-    public MethodInfo? SetControls, UseHotbarItem, ConsumeItem, DodgeMethod, AttackStart, AttackTrigger,
+    public MethodInfo? SetControls, UseItem, ConsumeItem, DodgeMethod, AttackStart, AttackTrigger,
         ProjectileSetup, RpcDamage, UpdateDodge, RpcSetTrigger;
 
     // Physics layers used to check that a dodge path is free.
@@ -68,7 +68,7 @@ internal sealed class GameBindings
         bindings.SetControls = Method(typeof(Player), "SetControls", typeof(void),
             typeof(Vector3), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool),
             typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool));
-        bindings.UseHotbarItem = Method(typeof(Player), "UseHotbarItem", typeof(void), typeof(int));
+        bindings.UseItem = Method(typeof(Humanoid), "UseItem", typeof(void), typeof(Inventory), typeof(ItemDrop.ItemData), typeof(bool));
         bindings.ConsumeItem = Method(typeof(Player), "ConsumeItem", typeof(bool), typeof(Inventory), typeof(ItemDrop.ItemData), typeof(bool));
         bindings.DodgeMethod = Method(typeof(Player), "Dodge", typeof(void), typeof(Vector3));
         bindings.UpdateDodge = Method(typeof(Player), "UpdateDodge", typeof(void), typeof(float));

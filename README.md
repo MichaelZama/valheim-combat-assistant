@@ -5,7 +5,7 @@
 **Dodge on time, drink before it is too late.**
 
 A Valheim mod that dodges incoming enemy hits for you<br>
-and drinks a health or stamina potion from your hotbar when you run low.
+and drinks the right potion from your inventory when you need it.
 
 [![Build](https://github.com/MichaelZama/valheim-combat-assistant/actions/workflows/build.yml/badge.svg)](https://github.com/MichaelZama/valheim-combat-assistant/actions/workflows/build.yml)
 ![BepInEx 5](https://img.shields.io/badge/BepInEx-5-6A4C9C)
@@ -21,7 +21,7 @@ and drinks a health or stamina potion from your hotbar when you run low.
 
 ## How it works
 
-Combat Assistant watches the enemies around you. When a hit is about to land, it dodges at the right moment, in a direction that is free. When your health or stamina gets low, it drinks the best potion from hotbar slots 1–8.
+Combat Assistant watches the enemies around you. When a hit is about to land, it dodges at the right moment, in a direction that is free. When your health or stamina gets low, it drinks a potion from anywhere in your inventory, smallest first. After a heavy fire, frost or poison hit, it drinks the matching resistance potion.
 
 It only presses the same "keys" you would: the game applies all its normal rules, so without stamina there is no dodge. It does not change health, damage or anything else.
 
@@ -32,7 +32,8 @@ It only presses the same "keys" you would: the game applies all its normal rules
 | | |
 |---|---|
 | 🛡️ **Dodge** | Dodges creature hits it has learned to predict, melee and projectiles. Hits that could kill you, or take 20% of your health, are always dodged. |
-| 🧪 **Potions** | Health first, then stamina (only in or right after combat). It skips potions still on cooldown. |
+| 🧪 **Potions** | From the whole inventory, not just the hotbar. Smallest potion first, so the big ones are kept for later. Health first, then stamina (only in or right after combat). It skips potions still on cooldown. |
+| 🔥 **Resistances** | When a creature hit's fire, frost or poison part alone takes 20% of your max health, it drinks the fire resistance barley wine, frost resistance mead or poison resistance mead. |
 | 📏 **Learns from you** | It measures the timing of your dodge and of each enemy attack while you play. Dodging starts once it has enough data. |
 | ✋ **You stay in control** | It steps aside when you act yourself, and pauses in menus, chat, inventory and map. |
 | 🌍 **Multiplayer** | Works on servers and with friends; it only acts for your own character. |
@@ -78,6 +79,8 @@ After the first launch you can edit `BepInEx\config\combatassistant.valheim.clie
 | `Whitelist` | meads | Potions it may use (item names). |
 | `MinConfidence` | `0.85` | Dodge only attacks that hit you at least 85% of the time. |
 | `LethalOverride` | `true` | Always dodge hits that could kill you. |
+| `[Resistance] Enabled` | `true` | Drink resistance potions after heavy elemental hits. |
+| `[Resistance] HeavyHitFraction` | `0.20` | How big the fire, frost or poison part of a hit must be, as a share of max health. |
 
 ## Uninstall
 

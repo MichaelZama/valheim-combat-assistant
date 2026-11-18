@@ -3,7 +3,7 @@
 Combat Assistant only ever does two things a player can do with the keyboard:
 
 - **dodge** through the same entry point vanilla uses for the dodge key (`Player.Dodge`);
-- **drink a potion** from hotbar slots 1–8 through the same entry point as the number keys (`Player.UseHotbarItem`).
+- **drink a potion** from anywhere in the inventory through the same entry point as right-clicking it (`Humanoid.UseItem(inventory, item, true)`).
 
 It never changes health, stamina, timers, effects or damage. The game applies all its normal rules: no stamina, no dodge.
 
@@ -11,12 +11,24 @@ It never changes health, stamina, timers, effects or damage. The game applies al
 
 Every time the game reads your input (`Player.SetControls`), the plugin:
 
-1. takes a **snapshot** of everything it needs: health, stamina, hotbar, active effects, incoming hits, safe dodge directions;
+1. takes a **snapshot** of everything it needs: health, stamina, the whole inventory, active effects, recent heavy elemental hits, incoming hits, safe dodge directions;
 2. asks the **planners** for a decision: a dodge always wins over a potion, and a coming dodge keeps the potion waiting;
 3. right before acting, takes a **second snapshot** and acts only if nothing changed (same item in the slot, no manual input, same effects…);
 4. waits for the game to **confirm** the action before planning another one.
 
 Anything unknown counts as unsafe: missing data turns off only the feature that needs it.
+
+## Potions
+
+Potions come from the whole inventory. Which need comes first:
+
+1. **Health** at or below `HealthThreshold`, unless an active effect is already restoring enough.
+2. **Resistance** after a heavy elemental hit: a creature hit whose fire, frost or poison part alone is at least `[Resistance] HeavyHitFraction` (20%) of max health, after the resistances you already have. The matching potion is wanted for `[Resistance] WindowSeconds` (10 s) or until drunk. Dodged hits do not count.
+3. **Stamina** at or below `StaminaThreshold`, only in combat or within `CombatGraceSeconds` after it.
+
+Among usable potions of the right kind, the **smallest** (least total health or stamina restored) is drunk first, so the big ones are kept for later. Equal sizes: hotbar first, then inventory order. A potion is never drunk while the game would refuse it (same effect or same category already active).
+
+Resistance potions are recognised from their effect: a consumable that only makes you resistant to one of fire, frost or poison. The default `[Resistance] Whitelist` is `BarleyWine`, `MeadFrostResist`, `MeadPoisonResist`.
 
 ## Calibration
 

@@ -13,10 +13,10 @@ using Settings = CombatAssistant.Core.Settings;
 
 internal sealed class PluginConfig
 {
-    public ConfigEntry<bool> Enabled, DryRun, ShowOverlay, DodgeEnabled, PotionsEnabled, RequireVerifiedTimingProfile, TelemetryEnabled, LethalOverride;
-    public ConfigEntry<string> Mode, PotionWhitelist, AcceptedAssemblySha256, LogLevel;
+    public ConfigEntry<bool> Enabled, DryRun, ShowOverlay, DodgeEnabled, PotionsEnabled, ResistanceEnabled, RequireVerifiedTimingProfile, TelemetryEnabled, LethalOverride;
+    public ConfigEntry<string> Mode, PotionWhitelist, ResistanceWhitelist, AcceptedAssemblySha256, LogLevel;
     public ConfigEntry<KeyCode> ToggleKey, HoldToSuspendKey, OverlayKey;
-    public ConfigEntry<float> HeavyHitFraction;
+    public ConfigEntry<float> HeavyHitFraction, HeavyElementalFraction, ResistanceWindowSeconds;
     public ConfigEntry<float> HealthThreshold, StaminaThreshold, CombatGrace, HotbarScan, RejectedRetry, ConfirmationTimeout,
         MinConfidence, PredictionHorizon, PostRequestSeparation, DodgeMargin, AttackWindowMargin, BroadPhase;
     public ConfigEntry<int> MaxTrackedThreats, MaxQueuedEvents, TelemetryMaxMegabytes, MinCalibrationSamples, MinPrecisionAttempts;
@@ -42,6 +42,14 @@ internal sealed class PluginConfig
         PotionWhitelist = c.Bind("Potions", "Whitelist",
             "MeadHealthMinor,MeadHealthMedium,MeadHealthMajor,MeadHealthLingering,MeadStaminaMinor,MeadStaminaMedium,MeadStaminaLingering",
             "Canonical item prefabs that may be used. Each must also be a pure HP or pure stamina SE_Stats consumable in the registry.");
+        ResistanceEnabled = c.Bind("Resistance", "Enabled", true,
+            "Drink a fire, frost or poison resistance potion after a heavy hit of that element (needs potions enabled too).");
+        ResistanceWhitelist = c.Bind("Resistance", "Whitelist", "BarleyWine,MeadFrostResist,MeadPoisonResist",
+            "Resistance potions that may be used (item prefab names). Each must be a consumable that only gives fire, frost or poison resistance.");
+        HeavyElementalFraction = c.Bind("Resistance", "HeavyHitFraction", 0.20f,
+            "A hit counts as heavy when its fire, frost or poison part alone is at least this fraction of max health, after your current resistances.");
+        ResistanceWindowSeconds = c.Bind("Resistance", "WindowSeconds", 10f,
+            "For how long after such a hit the resistance potion is still worth drinking.");
         DodgeEnabled = c.Bind("Dodge", "Enabled", true, "Automatic dodge requested (toggle in overlay with F10).");
         MinConfidence = c.Bind("Dodge", "MinConfidence", 0.85f, "Minimum calibrated hit rate of an attack profile.");
         PredictionHorizon = c.Bind("Dodge", "PredictionHorizonSeconds", 1.20f, "Projectile prediction horizon.");
@@ -73,7 +81,7 @@ internal sealed class PluginConfig
         OverlayKey.Value != KeyCode.F10 && OverlayKey.Value != KeyCode.F11 && OverlayKey.Value != KeyCode.F7;
 }
 
-[BepInPlugin(PluginGuid, "Combat Assistant", "0.3.0")]
+[BepInPlugin(PluginGuid, "Combat Assistant", "0.4.0")]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "combatassistant.valheim.client";
@@ -139,14 +147,14 @@ public sealed class Plugin : BaseUnityPlugin
         // Read-only sensors: none returns false, none edits arguments, results or game state.
         Patch(b.SetControls, nameof(Hooks.SetControlsPrefix), nameof(Hooks.SetControlsPostfix));
         Patch(b.DodgeMethod, nameof(Hooks.DodgePrefix), null);
-        Patch(b.UseHotbarItem, nameof(Hooks.UseHotbarPrefix), null);
+        Patch(b.UseItem, nameof(Hooks.UseItemPrefix), null);
         Patch(b.ConsumeItem, null, nameof(Hooks.ConsumePostfix));
         Patch(b.AttackStart, null, nameof(Hooks.AttackStartPostfix));
         Patch(b.AttackTrigger, nameof(Hooks.AttackTriggerPrefix), null);
         Patch(b.RpcSetTrigger, nameof(Hooks.RemoteTriggerPrefix), null);
         Patch(b.ProjectileSetup, null, nameof(Hooks.ProjectileSetupPostfix));
         Patch(b.RpcDamage, nameof(Hooks.RpcDamagePrefix), nameof(Hooks.RpcDamagePostfix));
-        foreach (var m in new[] { b.SetControls, b.UseHotbarItem, b.ConsumeItem, b.DodgeMethod })
+        foreach (var m in new[] { b.SetControls, b.UseItem, b.ConsumeItem, b.DodgeMethod })
         {
             if (m is null) continue;
             var info = Harmony.GetPatchInfo(m);
@@ -179,7 +187,8 @@ public sealed class Plugin : BaseUnityPlugin
             MinConfidence = c.MinConfidence.Value,
             ConfirmationTimeout = c.ConfirmationTimeout.Value,
             RejectedBackoff = c.RejectedRetry.Value,
-            Separation = c.PostRequestSeparation.Value
+            Separation = c.PostRequestSeparation.Value,
+            AutoResistanceEnabled = c.ResistanceEnabled.Value,
         });
     }
 
@@ -285,9 +294,9 @@ internal static class Hooks
     {
         try { R?.OnDodgeRequested(__instance); } catch (Exception ex) { Plugin.Instance?.Fault("DodgePrefix", ex); }
     }
-    internal static void UseHotbarPrefix(Player __instance)
+    internal static void UseItemPrefix(Humanoid __instance)
     {
-        try { R?.OnUseHotbarPrefix(__instance); } catch (Exception ex) { Plugin.Instance?.Fault("UseHotbarPrefix", ex); }
+        try { R?.OnUseItemPrefix(__instance); } catch (Exception ex) { Plugin.Instance?.Fault("UseItemPrefix", ex); }
     }
     internal static void ConsumePostfix(Player __instance, bool __result)
     {

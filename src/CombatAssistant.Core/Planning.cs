@@ -91,7 +91,10 @@ public static class DodgePlanner
         && threat.Early >= snapshot.SimTime && threat.Late >= threat.Early;
 }
 
-/// <summary>Decides whether to drink a health or stamina potion from the hotbar, and which one.</summary>
+/// <summary>
+/// Decides whether to drink a potion from anywhere in the inventory, and which one.
+/// Order of need: health, then elemental resistance after a heavy hit, then stamina.
+/// </summary>
 public static class PotionPlanner
 {
     public static Decision Plan(WorldSnapshot snapshot, Settings settings)
@@ -106,35 +109,44 @@ public static class PotionPlanner
         if (!snapshot.CoverageComplete || snapshot.PotionWindowSafe != Knowledge.Yes)
             return Decision.None(snapshot, "UnsafePotionWindow");
 
-        // Health always comes before stamina.
-        foreach (ResourceKind kind in new[] { ResourceKind.Health, ResourceKind.Stamina })
+        if (NeedsRestore(snapshot, settings, PotionKind.Health)
+            && Best(snapshot, PotionKind.Health) is { } health)
+            return Drink(snapshot, health, "PotionEligible");
+
+        if (settings.AutoResistanceEnabled)
         {
-            bool isHealth = kind == ResourceKind.Health;
-            Resource resource = isHealth ? snapshot.Health : snapshot.Stamina;
-            Recovery recovery = isHealth ? snapshot.HealthRecovery : snapshot.StaminaRecovery;
-            double threshold = isHealth ? settings.HealthThreshold : settings.StaminaThreshold;
-
-            // Below the threshold and not already being restored by an active effect.
-            if (!resource.Below(threshold) || recovery is not (Recovery.None or Recovery.Insufficient))
-                continue;
-
-            // Stamina potions only in combat or shortly after it.
-            if (kind == ResourceKind.Stamina && !InOrJustAfterCombat(snapshot, settings))
-                continue;
-
-            var candidates = Candidates(snapshot, kind);
-            var chosen = Rank(candidates, resource).FirstOrDefault();
-            if (chosen.Item is not null)
+            foreach (Element element in PotionKinds.Elements)
             {
-                return new Decision(isHealth ? ActionKind.HealthPotion : ActionKind.StaminaPotion, "PotionEligible",
-                    snapshot.Epoch, snapshot.Cycle, snapshot.Revision, snapshot.SimTime, snapshot.SimTime,
-                    chosen.Item, chosen.Definition);
+                if (snapshot.ResistanceNeeded.Contains(element)
+                    && Best(snapshot, PotionKinds.ResistanceFor(element)) is { } resistance)
+                    return Drink(snapshot, resistance, "ResistanceAfterHeavyHit");
             }
         }
+
+        if (NeedsRestore(snapshot, settings, PotionKind.Stamina)
+            && InOrJustAfterCombat(snapshot, settings)
+            && Best(snapshot, PotionKind.Stamina) is { } stamina)
+            return Drink(snapshot, stamina, "PotionEligible");
 
         return Decision.None(snapshot, "NoUsefulPotion");
     }
 
+    private static Decision Drink(WorldSnapshot snapshot, (InventoryItem Item, PotionDefinition Definition) chosen, string reason) =>
+        new(PotionKinds.ActionFor(chosen.Definition.Kind), reason,
+            snapshot.Epoch, snapshot.Cycle, snapshot.Revision, snapshot.SimTime, snapshot.SimTime,
+            chosen.Item, chosen.Definition);
+
+    /// <summary>Health or stamina is below its threshold and not already being restored by an active effect.</summary>
+    private static bool NeedsRestore(WorldSnapshot snapshot, Settings settings, PotionKind kind)
+    {
+        bool isHealth = kind == PotionKind.Health;
+        Resource resource = isHealth ? snapshot.Health : snapshot.Stamina;
+        Recovery recovery = isHealth ? snapshot.HealthRecovery : snapshot.StaminaRecovery;
+        double threshold = isHealth ? settings.HealthThreshold : settings.StaminaThreshold;
+        return resource.Below(threshold) && recovery is (Recovery.None or Recovery.Insufficient);
+    }
+
+    /// <summary>Stamina potions only in combat or shortly after it.</summary>
     private static bool InOrJustAfterCombat(WorldSnapshot snapshot, Settings settings) =>
         snapshot.InVerifiedCombat
         || (snapshot.LastVerifiedThreatTime is double last
@@ -142,49 +154,50 @@ public static class PotionPlanner
             && last <= snapshot.SimTime
             && snapshot.SimTime - last <= settings.CombatGrace);
 
-    /// <summary>Hotbar potions of the right kind that vanilla would accept right now.</summary>
-    private static List<(HotbarItem Item, PotionDefinition Definition)> Candidates(WorldSnapshot snapshot, ResourceKind kind)
+    /// <summary>The potion of <paramref name="kind"/> to drink now, or null if none is usable.</summary>
+    private static (InventoryItem Item, PotionDefinition Definition)? Best(WorldSnapshot snapshot, PotionKind kind)
     {
-        var candidates = new List<(HotbarItem Item, PotionDefinition Definition)>();
-        foreach (HotbarItem slot in snapshot.Hotbar)
+        var candidates = Candidates(snapshot, kind);
+        return candidates.Count == 0 ? null : Rank(candidates).First();
+    }
+
+    /// <summary>Inventory potions of the right kind that vanilla would accept right now.</summary>
+    private static List<(InventoryItem Item, PotionDefinition Definition)> Candidates(WorldSnapshot snapshot, PotionKind kind)
+    {
+        var candidates = new List<(InventoryItem Item, PotionDefinition Definition)>();
+        foreach (InventoryItem item in snapshot.Inventory)
         {
-            bool usableSlot = slot.Slot is >= 1 and <= 8
-                && slot.Quantity > 0
-                && !string.IsNullOrWhiteSpace(slot.Identity)
-                && slot.CanConsume == Knowledge.Yes
-                && snapshot.Hotbar.Count(other => other.Slot == slot.Slot) == 1;
-            if (!usableSlot)
+            bool usable = item.ValidPosition
+                && item.Quantity > 0
+                && !string.IsNullOrWhiteSpace(item.Identity)
+                && item.CanConsume == Knowledge.Yes
+                && snapshot.Inventory.Count(other => other.X == item.X && other.Y == item.Y) == 1;
+            if (!usable)
                 continue;
 
             // The prefab must map to exactly one catalog entry; anything ambiguous is skipped.
-            var definitions = snapshot.Catalog.Where(potion => potion.Prefab == slot.Prefab).ToArray();
+            var definitions = snapshot.Catalog.Where(potion => potion.Prefab == item.Prefab).ToArray();
             if (definitions.Length != 1)
                 continue;
 
             PotionDefinition definition = definitions[0];
             if (definition.Kind == kind && Cooldowns.Get(definition, snapshot) == Readiness.Ready)
-                candidates.Add((slot, definition));
+                candidates.Add((item, definition));
         }
         return candidates;
     }
 
     /// <summary>
-    /// Fastest and least wasteful potion first. If any candidate's benefit is unknown,
-    /// fall back to plain slot order instead of guessing.
+    /// Smallest potion first, so the big ones are kept for later. Potions of unknown size come after the
+    /// known ones. Ties: hotbar first, then inventory order (row by row).
     /// </summary>
-    private static IEnumerable<(HotbarItem Item, PotionDefinition Definition)> Rank(
-        List<(HotbarItem Item, PotionDefinition Definition)> candidates, Resource resource)
-    {
-        bool benefitsKnown = candidates.All(c => c.Definition.UsefulRecovery.HasValue && c.Definition.RecoveryDelay.HasValue);
-        if (!benefitsKnown)
-            return candidates.OrderBy(c => c.Item.Slot);
-
-        double missing = resource.Maximum - resource.Current;
-        return candidates
-            .OrderBy(c => c.Definition.RecoveryDelay)
-            .ThenBy(c => Math.Max(0, c.Definition.UsefulRecovery!.Value - missing)) // wasted amount
-            .ThenBy(c => c.Item.Slot);
-    }
+    private static IEnumerable<(InventoryItem Item, PotionDefinition Definition)> Rank(
+        List<(InventoryItem Item, PotionDefinition Definition)> candidates) => candidates
+        .OrderBy(c => c.Definition.UsefulRecovery.HasValue ? 0 : 1)
+        .ThenBy(c => c.Definition.UsefulRecovery ?? 0)
+        .ThenBy(c => c.Item.InHotbar ? 0 : 1)
+        .ThenBy(c => c.Item.Y)
+        .ThenBy(c => c.Item.X);
 }
 
 /// <summary>Picks one action per cycle: a dodge always wins over a potion.</summary>

@@ -74,8 +74,8 @@ public class OverlayTests
         Assert.Null(view.Health.DetectedCount);
         Assert.True(Arbiter.Decide(c.ApplyContext(Samples.Snapshot(), Knowledge.Unknown), c.ApplyPreferences(Samples.Live), new()).IsNone);
     }
-    [Theory][InlineData(ResourceKind.Health)][InlineData(ResourceKind.Stamina)]
-    public void CountsOnlyVerifiedHotbarPotions(ResourceKind kind)
+    [Theory][InlineData(PotionKind.Health)][InlineData(PotionKind.Stamina)]
+    public void CountsOnlyVerifiedInventoryPotions(PotionKind kind)
     {
         var result = PotionSummary.Build(Known(), kind);
         Assert.Equal(PotionStatus.Ready, result.Status);
@@ -86,26 +86,28 @@ public class OverlayTests
     {
         var p = Samples.Potion() with { BlockingEffects = ["block"] };
         var s = Samples.Snapshot() with { Catalog = [p], ActiveEffects = ImmutableHashSet.Create("block") };
-        var result = PotionSummary.Build(Known(s), ResourceKind.Health);
+        var result = PotionSummary.Build(Known(s), PotionKind.Health);
         Assert.Equal(PotionStatus.Cooldown, result.Status); Assert.Equal(2, result.DetectedCount); Assert.Equal(0, result.UsableCount);
-        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known(s with { EffectsKnown = false }), ResourceKind.Health).Status);
+        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known(s with { EffectsKnown = false }), PotionKind.Health).Status);
     }
-    [Fact] public void EmptyKnownHotbarDiffersFromUnknownInventory()
+    [Fact] public void EmptyKnownInventoryDiffersFromUnknownInventory()
     {
-        Assert.Equal(PotionStatus.NotDetected, PotionSummary.Build(Known(Samples.Snapshot() with { Hotbar = [] }), ResourceKind.Health).Status);
-        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known() with { HotbarKnown = Knowledge.Unknown }, ResourceKind.Health).Status);
+        Assert.Equal(PotionStatus.NotDetected, PotionSummary.Build(Known(Samples.Snapshot() with { Inventory = [] }), PotionKind.Health).Status);
+        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known() with { InventoryKnown = Knowledge.Unknown }, PotionKind.Health).Status);
     }
-    [Fact] public void BackpackDoesNotCountAndDuplicatesAreUnknown()
+    [Fact] public void BackpackCountsAndDuplicatePositionsAreUnknown()
     {
-        var s = Samples.Snapshot() with { Hotbar = [new(9, "backpack", "test.hp", 99, Knowledge.Yes)] };
-        Assert.Equal(PotionStatus.NotDetected, PotionSummary.Build(Known(s), ResourceKind.Health).Status);
-        s = s with { Hotbar = [new(1, "a", "test.hp", 1, Knowledge.Yes), new(1, "b", "test.hp", 2, Knowledge.Yes)] };
-        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known(s), ResourceKind.Health).Status);
+        var s = Samples.Snapshot() with { Inventory = [new(4, 3, "backpack", "test.hp", 99, Knowledge.Yes)] };
+        var view = PotionSummary.Build(Known(s), PotionKind.Health);
+        Assert.Equal(PotionStatus.Ready, view.Status);
+        Assert.Equal(99, view.DetectedCount);
+        s = s with { Inventory = [new(0, 0, "a", "test.hp", 1, Knowledge.Yes), new(0, 0, "b", "test.hp", 2, Knowledge.Yes)] };
+        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known(s), PotionKind.Health).Status);
     }
     [Fact] public void WrongBuildNeverProducesPotionDetection()
     {
         var s = Samples.Snapshot() with { BuildKey = "unverified" };
-        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known(s), ResourceKind.Health).Status);
+        Assert.Equal(PotionStatus.Unknown, PotionSummary.Build(Known(s), PotionKind.Health).Status);
     }
     [Fact] public void DisabledPreferencesStillShowInventory()
     {
