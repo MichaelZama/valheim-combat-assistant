@@ -1,0 +1,9 @@
+<Project>
+ <!-- Copy this file to local.props (ignored by git) and set the paths of your Valheim install. -->
+ <PropertyGroup>
+  <ValheimManaged>C:\Program Files (x86)\Steam\steamapps\common\Valheim\valheim_Data\Managed</ValheimManaged>
+  <BepInExCore>C:\Program Files (x86)\Steam\steamapps\common\Valheim\BepInEx\core</BepInExCore>
+  <ValidatedTargetFramework>netstandard2.1</ValidatedTargetFramework>
+  <RuntimeEvidenceReviewed>true</RuntimeEvidenceReviewed>
+ </PropertyGroup>
+</Project>

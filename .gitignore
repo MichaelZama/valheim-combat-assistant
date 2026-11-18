@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+TestResults/
+artifacts/
+.vs/
+.idea/
+*.user
+local.props
+local-assemblies/
+*.pdf

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <Import Project="../../local.props" Condition="Exists('../../local.props')"/>
+ <PropertyGroup>
+  <!-- Fallback permits MSBuild evaluation only. The validation target always blocks an unconfigured build. -->
+  <TargetFramework Condition="'$(ValidatedTargetFramework)'==''">netstandard2.1</TargetFramework>
+  <TargetFramework Condition="'$(ValidatedTargetFramework)'!=''">$(ValidatedTargetFramework)</TargetFramework>
+  <AssemblyName>CombatAssistant</AssemblyName>
+  <RootNamespace>CombatAssistant.Valheim</RootNamespace>
+  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  <ImplicitUsings>disable</ImplicitUsings>
+  <DefineConstants>$(DefineConstants);VALHEIM_RUNTIME</DefineConstants>
+  <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  <DebugType>none</DebugType>
+  
+  <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+ </PropertyGroup>
+ <ItemGroup>
+  <Compile Include="*.cs"/>
+  <!-- Domain sources compiled into the single plugin DLL; no Valheim types inside them. -->
+  <Compile Include="../CombatAssistant.Core/Model.cs;../CombatAssistant.Core/Planning.cs;../CombatAssistant.Core/Execution.cs;../CombatAssistant.Core/SnapshotGuard.cs;../CombatAssistant.Core/Prediction.cs" Link="Core/%(Filename)%(Extension)"/>
+  <Compile Include="../CombatAssistant.Presentation/Overlay.cs" Link="Core/OverlayModel.cs"/>
+ </ItemGroup>
+ <ItemGroup>
+  <Reference Include="BepInEx"><HintPath>$(BepInExCore)\BepInEx.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="0Harmony"><HintPath>$(BepInExCore)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="assembly_valheim"><HintPath>$(ValheimManaged)\assembly_valheim.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="assembly_guiutils"><HintPath>$(ValheimManaged)\assembly_guiutils.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="assembly_utils"><HintPath>$(ValheimManaged)\assembly_utils.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine"><HintPath>$(ValheimManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.CoreModule"><HintPath>$(ValheimManaged)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(ValheimManaged)\UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ValheimManaged)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ValheimManaged)\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ValheimManaged)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.AnimationModule"><HintPath>$(ValheimManaged)\UnityEngine.AnimationModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.JSONSerializeModule"><HintPath>$(ValheimManaged)\UnityEngine.JSONSerializeModule.dll</HintPath><Private>false</Private></Reference>
+ </ItemGroup>
+ <Target Name="RequireVerifiedRuntime" BeforeTargets="ResolveReferences">
+  <Error Condition="'$(ValidatedTargetFramework)'=='' or '$(RuntimeEvidenceReviewed)'!='true'" Text="Game DLLs not configured: copy local.props.example to local.props and set your paths."/>
+  <Error Condition="!Exists('$(BepInExCore)\BepInEx.dll') or !Exists('$(BepInExCore)\0Harmony.dll') or !Exists('$(ValheimManaged)\assembly_valheim.dll')" Text="Provide local BepInEx 5 core and Valheim Managed folders in local.props. No redistributable game DLLs are included."/>
+ </Target>
+</Project>

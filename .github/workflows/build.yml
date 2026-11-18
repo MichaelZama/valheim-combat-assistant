@@ -1,0 +1,28 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # The plugin itself needs the local Valheim and BepInEx DLLs, which cannot be redistributed,
+      # so CI builds and tests the game-independent core (planning, prediction, safety, panel).
+      - name: Restore
+        run: dotnet restore CombatAssistant.sln --locked-mode
+
+      - name: Build
+        run: dotnet build CombatAssistant.sln -c Release --no-restore
+
+      - name: Unit tests
+        run: dotnet test CombatAssistant.sln -c Release --no-build
