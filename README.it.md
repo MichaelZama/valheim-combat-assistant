@@ -71,9 +71,9 @@ Le pozioni vengono prese da **qualsiasi punto dell'inventario**, non solo dalla 
 
 | Quando | Cosa beve |
 |---|---|
-| Vita al **30%** o meno | Idromele curativo: minore, medio o maggiore |
+| Vita al **30%** o meno, e hai perso vita per un colpo negli ultimi 10 secondi | Idromele curativo: minore, medio o maggiore |
 | Un colpo di una creatura la cui parte di **fuoco, gelo o veleno** toglie da sola il **20% della vita massima** | La resistenza giusta: vino d'orzo resistente al fuoco, idromele resistente al gelo o idromele resistente al veleno |
-| Stamina al **25%** o meno, in combattimento o entro 3 secondi dalla fine | Idromele della stamina: minore o medio |
+| Stamina al **25%** o meno, in combattimento o entro 3 secondi dalla fine, e hai perso vita per un colpo negli ultimi 10 secondi | Idromele della stamina: minore o medio |
 
 Se servono più cose insieme, segue quest'ordine: vita, poi resistenza, poi stamina. La schivata viene sempre prima.
 
@@ -83,6 +83,7 @@ Se servono più cose insieme, segue quest'ordine: vita, poi resistenza, poi stam
 
 - la pozione è ancora in ricarica, o lo stesso effetto è già attivo;
 - un effetto di vita o stamina sta già recuperando abbastanza;
+- non ti ha colpito niente negli ultimi 10 secondi. Le pozioni di vita e stamina servono quando sei in pericolo, non quando la barra è bassa: appena mangi, vita e stamina massime salgono di colpo e la barra sembra bassa mentre si riempie da sola;
 - sta per partire una schivata;
 - sei in un menu, in chat, nell'inventario o sulla mappa, oppure stai usando tu un oggetto.
 
@@ -96,6 +97,7 @@ Dopo il primo avvio puoi modificare `BepInEx\config\combatassistant.valheim.clie
 |---|---|---|
 | `HealthThreshold` | `0.30` | Beve una pozione di vita al 30% di vita o meno. |
 | `StaminaThreshold` | `0.25` | Beve una pozione di stamina al 25% di stamina o meno. |
+| `RecentHitSeconds` | `10` | Pozioni di vita e stamina solo se hai perso vita per un colpo entro questi secondi. |
 | `[Potions] Whitelist` | idromele di vita e stamina | Pozioni di vita e stamina che può usare (nomi degli oggetti). |
 | `[Resistance] Whitelist` | `BarleyWine`, `MeadFrostResist`, `MeadPoisonResist` | Pozioni di resistenza che può usare (nomi degli oggetti). |
 | `MinConfidence` | `0.85` | Schiva solo gli attacchi che ti colpiscono almeno l'85% delle volte. |

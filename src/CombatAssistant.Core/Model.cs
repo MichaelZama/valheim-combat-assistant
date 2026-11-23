@@ -96,6 +96,12 @@ public sealed record Settings
     /// <summary>Seconds after the last threat during which stamina potions are still allowed.</summary>
     public double CombatGrace { get; init; } = 3;
 
+    /// <summary>
+    /// Health and stamina potions only if the player lost health to a hit at most this many seconds ago.
+    /// A low ratio alone is not enough: eating food raises max health/stamina and the ratio drops without danger.
+    /// </summary>
+    public double HitGrace { get; init; } = 10;
+
     /// <summary>Minimum measured hit rate of an enemy attack before it is dodged.</summary>
     public double MinConfidence { get; init; } = .85;
 
@@ -108,7 +114,7 @@ public sealed record Settings
     /// <summary>Seconds to wait after a confirmed action before planning the next one.</summary>
     public double Separation { get; init; } = .15;
 
-    public bool PotionValid => IsRatio(HealthThreshold) && IsRatio(StaminaThreshold) && IsPositive(CombatGrace);
+    public bool PotionValid => IsRatio(HealthThreshold) && IsRatio(StaminaThreshold) && IsPositive(CombatGrace) && IsPositive(HitGrace);
     public bool DodgeValid => IsRatio(MinConfidence);
     public bool CommonValid => IsPositive(ConfirmationTimeout) && IsPositive(RejectedBackoff) && IsPositive(Separation);
 
@@ -246,6 +252,9 @@ public sealed record WorldSnapshot
     public bool EffectsKnown { get; init; }
     public bool InVerifiedCombat { get; init; }
     public double? LastVerifiedThreatTime { get; init; }
+
+    /// <summary>Last time the player actually lost health to a hit (creature, fall, damage over time...).</summary>
+    public double? LastHitTime { get; init; }
     public Resource Health { get; init; }
     public Resource Stamina { get; init; }
     public Recovery HealthRecovery { get; init; }

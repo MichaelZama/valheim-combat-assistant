@@ -71,9 +71,9 @@ Potions are taken from **anywhere in your inventory**, not only the hotbar. Keep
 
 | When | What it drinks |
 |---|---|
-| Health at or below **30%** | Health mead: minor, medium or major |
+| Health at or below **30%**, and you lost health to a hit in the last 10 seconds | Health mead: minor, medium or major |
 | A creature hit whose **fire, frost or poison** part alone takes **20% of your max health** | The matching resistance: fire resistance barley wine, frost resistance mead or poison resistance mead |
-| Stamina at or below **25%**, in combat or within 3 seconds after it | Stamina mead: minor or medium |
+| Stamina at or below **25%**, in combat or within 3 seconds after it, and you lost health to a hit in the last 10 seconds | Stamina mead: minor or medium |
 
 If more than one applies, it goes in that order: health, then resistance, then stamina. A dodge always comes first.
 
@@ -83,6 +83,7 @@ If more than one applies, it goes in that order: health, then resistance, then s
 
 - the potion is still on cooldown, or the same effect is already active;
 - a health or stamina effect is already restoring enough;
+- nothing has hit you in the last 10 seconds. Health and stamina potions are for danger, not for a low bar: right after eating, max health and stamina jump up and the bar looks low while it refills on its own;
 - a dodge is about to start;
 - you are in a menu, the chat, the inventory or the map, or you are using an item yourself.
 
@@ -96,6 +97,7 @@ After the first launch you can edit `BepInEx\config\combatassistant.valheim.clie
 |---|---|---|
 | `HealthThreshold` | `0.30` | Drink a health potion at or below 30% health. |
 | `StaminaThreshold` | `0.25` | Drink a stamina potion at or below 25% stamina. |
+| `RecentHitSeconds` | `10` | Health and stamina potions only if you lost health to a hit within this many seconds. |
 | `[Potions] Whitelist` | health and stamina meads | Health and stamina potions it may use (item names). |
 | `[Resistance] Whitelist` | `BarleyWine`, `MeadFrostResist`, `MeadPoisonResist` | Resistance potions it may use (item names). |
 | `MinConfidence` | `0.85` | Dodge only attacks that hit you at least 85% of the time. |

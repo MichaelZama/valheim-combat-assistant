@@ -110,6 +110,7 @@ public static class PotionPlanner
             return Decision.None(snapshot, "UnsafePotionWindow");
 
         if (NeedsRestore(snapshot, settings, PotionKind.Health)
+            && RecentlyHit(snapshot, settings)
             && Best(snapshot, PotionKind.Health) is { } health)
             return Drink(snapshot, health, "PotionEligible");
 
@@ -125,6 +126,7 @@ public static class PotionPlanner
 
         if (NeedsRestore(snapshot, settings, PotionKind.Stamina)
             && InOrJustAfterCombat(snapshot, settings)
+            && RecentlyHit(snapshot, settings)
             && Best(snapshot, PotionKind.Stamina) is { } stamina)
             return Drink(snapshot, stamina, "PotionEligible");
 
@@ -145,6 +147,16 @@ public static class PotionPlanner
         double threshold = isHealth ? settings.HealthThreshold : settings.StaminaThreshold;
         return resource.Below(threshold) && recovery is (Recovery.None or Recovery.Insufficient);
     }
+
+    /// <summary>
+    /// Health lost to a hit within <see cref="Settings.HitGrace"/>. Without it a low ratio is not danger: after eating,
+    /// max health/stamina rise at once while the current value catches up slowly.
+    /// </summary>
+    private static bool RecentlyHit(WorldSnapshot snapshot, Settings settings) =>
+        snapshot.LastHitTime is double hit
+        && double.IsFinite(hit)
+        && hit <= snapshot.SimTime
+        && snapshot.SimTime - hit <= settings.HitGrace;
 
     /// <summary>Stamina potions only in combat or shortly after it.</summary>
     private static bool InOrJustAfterCombat(WorldSnapshot snapshot, Settings settings) =>

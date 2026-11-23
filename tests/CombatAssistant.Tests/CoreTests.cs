@@ -31,6 +31,7 @@ public static class Samples
         Stamina = new(25, 100),
         HealthRecovery = Recovery.None,
         StaminaRecovery = Recovery.None,
+        LastHitTime = 9,
         Catalog = [Potion(), Potion(PotionKind.Stamina, "test.sp")],
         Inventory = [new(0, 0, "hp-id", "test.hp", 2, Knowledge.Yes), new(7, 0, "sp-id", "test.sp", 2, Knowledge.Yes)],
         Timing = new(LatencyMin: 0, LatencyMax: 0, IStart: 0, IEnd: 1, Margin: 0, Verified: true),
@@ -178,6 +179,21 @@ public class CoreTests
         var healthActive = Samples.Snapshot() with { ActiveEffects = ImmutableHashSet.Create("hp-block") };
         Assert.Equal(Readiness.Blocked, Cooldowns.Get(health, healthActive));
         Assert.Equal(Readiness.Blocked, Cooldowns.Get(stamina, healthActive));
+    }
+
+    [Theory]
+    [InlineData(null, false)]   // never hit: low health after eating food
+    [InlineData(-1.0, false)]   // hit 11 s ago, outside the 10 s window
+    [InlineData(0.0, true)]     // hit exactly 10 s ago
+    [InlineData(9.5, true)]
+    [InlineData(11.0, false)]   // in the future: invalid
+    public void Health_and_stamina_potions_need_a_recent_hit(double? lastHit, bool eligible)
+    {
+        var health = Samples.Snapshot() with { LastHitTime = lastHit };
+        Assert.Equal(eligible, PotionPlanner.Plan(health, new()).Kind == ActionKind.HealthPotion);
+
+        var stamina = health with { Health = new(100, 100), InVerifiedCombat = true };
+        Assert.Equal(eligible, PotionPlanner.Plan(stamina, new()).Kind == ActionKind.StaminaPotion);
     }
 
     [Fact]

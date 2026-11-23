@@ -26,6 +26,8 @@ Potions come from the whole inventory. Which need comes first:
 2. **Resistance** after a heavy elemental hit: a creature hit whose fire, frost or poison part alone is at least `[Resistance] HeavyHitFraction` (20%) of max health, after the resistances you already have. The matching potion is wanted for `[Resistance] WindowSeconds` (10 s) or until drunk. Dodged hits do not count.
 3. **Stamina** at or below `StaminaThreshold`, only in combat or within `CombatGraceSeconds` after it.
 
+Health and stamina potions also need a **recent hit**: the player lost health in `Character.RPC_Damage` (any source: creatures, falls, damage over time) within `RecentHitSeconds` (10 s). A low ratio alone is not danger: eating food raises max health and stamina at once, and the current value catches up slowly. Resistance potions already depend on a hit.
+
 Among usable potions of the right kind, the **smallest** (least total health or stamina restored) is drunk first, so the big ones are kept for later. Equal sizes: hotbar first, then inventory order. A potion is never drunk while the game would refuse it (same effect or same category already active).
 
 Resistance potions are recognised from their effect: a consumable that only makes you resistant to one of fire, frost or poison. The default `[Resistance] Whitelist` is `BarleyWine`, `MeadFrostResist`, `MeadPoisonResist`.

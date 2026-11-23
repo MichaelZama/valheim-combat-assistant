@@ -284,6 +284,7 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
     public void OnLocalDamage(Character victim, HitData hit)
     {
         if (!IsLocal(victim) || hit is null) return;
+        healthBeforeAnyHit = victim.GetHealth();
         var attacker = hit.GetAttacker();
         if (attacker is null || attacker.IsPlayer()) return;
         double now = Sim;
@@ -370,6 +371,8 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
 
     private string? damageKey;
     private float healthBeforeHit;
+    private float healthBeforeAnyHit = float.NaN;
+    private double lastHitTime = double.NaN; // last real health loss from a hit: gates health/stamina potions
     private double lastUnseenLog = -100;
 
     // ---- remote attackers: replicated animation trigger (ZSyncAnimation.RPC_SetTrigger runs on every client) ----
@@ -441,7 +444,10 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
     // Character.RPC_Damage postfix on the local player: HP actually lost from the attack matched in the prefix.
     public void OnLocalDamagePost(Character victim)
     {
-        if (!IsLocal(victim) || damageKey is null) return;
+        if (!IsLocal(victim)) return;
+        if (!float.IsNaN(healthBeforeAnyHit) && healthBeforeAnyHit - victim.GetHealth() > 0) lastHitTime = Sim;
+        healthBeforeAnyHit = float.NaN;
+        if (damageKey is null) return;
         var lost = healthBeforeHit - victim.GetHealth();
         if (lost > 0) calibration.RecordDamage(damageKey, lost);
         damageKey = null;
@@ -794,6 +800,7 @@ internal sealed class AssistantRuntime : IVanillaActionGateway
             EffectsKnown = true,
             InVerifiedCombat = threats.Length > 0,
             LastVerifiedThreatTime = double.IsNaN(lastThreatTime) || lastThreatTime > now ? null : lastThreatTime,
+            LastHitTime = double.IsNaN(lastHitTime) || lastHitTime > now ? null : lastHitTime,
             Health = new Resource(health, maxHealth),
             Stamina = new Resource(stamina, maxStamina),
             HealthRecovery = maxHealth > 0 ? RecoveryFor(p, PotionKind.Health, health, maxHealth, config.HealthThreshold.Value) : Recovery.Unknown,

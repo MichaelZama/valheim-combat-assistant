@@ -17,7 +17,7 @@ internal sealed class PluginConfig
     public ConfigEntry<string> Mode, PotionWhitelist, ResistanceWhitelist, AcceptedAssemblySha256, LogLevel;
     public ConfigEntry<KeyCode> ToggleKey, HoldToSuspendKey, OverlayKey;
     public ConfigEntry<float> HeavyHitFraction, HeavyElementalFraction, ResistanceWindowSeconds;
-    public ConfigEntry<float> HealthThreshold, StaminaThreshold, CombatGrace, HotbarScan, RejectedRetry, ConfirmationTimeout,
+    public ConfigEntry<float> HealthThreshold, StaminaThreshold, CombatGrace, HitGrace, HotbarScan, RejectedRetry, ConfirmationTimeout,
         MinConfidence, PredictionHorizon, PostRequestSeparation, DodgeMargin, AttackWindowMargin, BroadPhase;
     public ConfigEntry<int> MaxTrackedThreats, MaxQueuedEvents, TelemetryMaxMegabytes, MinCalibrationSamples, MinPrecisionAttempts;
 
@@ -33,6 +33,8 @@ internal sealed class PluginConfig
         HealthThreshold = c.Bind("Potions", "HealthThreshold", 0.30f,
             "Drink a health potion at or below this health ratio (current/max). Range 0-1; an invalid value disables potions.");
         StaminaThreshold = c.Bind("Potions", "StaminaThreshold", 0.25f, "Inclusive stamina ratio threshold. Range [0,1]; invalid disables potions.");
+        HitGrace = c.Bind("Potions", "RecentHitSeconds", 10.0f,
+            "Health and stamina potions only if you lost health to a hit within this many seconds. Low health right after eating is not danger.");
         CombatGrace = c.Bind("Potions", "CombatGraceSeconds", 3.0f, "Stamina potions only during a verified threat or this long after it.");
         HotbarScan = c.Bind("Potions", "HotbarScanSeconds", 0.20f, "Kept for compatibility: the hotbar is re-read on every input cycle and again at commit.");
         RejectedRetry = c.Bind("Potions", "RejectedRetrySeconds", 0.50f, "Backoff after a certain rejection.");
@@ -80,7 +82,7 @@ internal sealed class PluginConfig
         OverlayKey.Value != KeyCode.F10 && OverlayKey.Value != KeyCode.F11;
 }
 
-[BepInPlugin(PluginGuid, "Combat Assistant", "0.5.0")]
+[BepInPlugin(PluginGuid, "Combat Assistant", "0.5.1")]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "combatassistant.valheim.client";
@@ -182,6 +184,7 @@ public sealed class Plugin : BaseUnityPlugin
             HealthThreshold = c.HealthThreshold.Value,
             StaminaThreshold = c.StaminaThreshold.Value,
             CombatGrace = c.CombatGrace.Value,
+            HitGrace = c.HitGrace.Value,
             MinConfidence = c.MinConfidence.Value,
             ConfirmationTimeout = c.ConfirmationTimeout.Value,
             RejectedBackoff = c.RejectedRetry.Value,

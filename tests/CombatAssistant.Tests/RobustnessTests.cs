@@ -162,7 +162,7 @@ public class RobustnessTests
         var s = Samples.Snapshot();
         engine.Step(s, new(), () => s);
         Assert.Equal("StaleSnapshot", engine.Step(s with { Epoch = 2, SimTime = 0, MonotonicTime = 1 }, new(), () => s).Reason);
-        var next = s with { Epoch = 2, SimTime = 0, MonotonicTime = 21 };
+        var next = s with { Epoch = 2, SimTime = 0, MonotonicTime = 21, LastHitTime = 0 };
         Assert.Equal(ActionKind.HealthPotion, engine.Step(next, new(), () => next).Kind);
     }
 
