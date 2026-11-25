@@ -14,11 +14,11 @@ namespace CombatAssistant.Valheim;
 /// </summary>
 internal sealed class GameBindings
 {
-    // Fingerprint of the game build these bindings were checked against (Steam build 26249040, 2026-11-17).
+    // Fingerprint of the game build these bindings were checked against (Steam build 26870846, 2026-11-25).
     // Other builds are accepted only after repeating the checks in docs/game-updates.md and adding their hash
     // to [Compatibility] AcceptedAssemblySha256.
-    public const string VerifiedSha256 = "9F959C0396EC4240D47FCBE5D0D062C428CC627244506DB5EA567F9D77B2B769";
-    public const string VerifiedMvid = "7ac23c58-e834-4776-b9c1-ae8a703440f1";
+    public const string VerifiedSha256 = "9B7EEDA2705790B33BB66DD0F092D65EB24F73333B061648A186BD687F534CA4";
+    public const string VerifiedMvid = "a2f76046-af62-4aea-931a-bc5736631f5e";
 
     private const BindingFlags InstanceMember = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     private const BindingFlags StaticField = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
