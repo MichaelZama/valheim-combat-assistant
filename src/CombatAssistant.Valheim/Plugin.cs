@@ -82,7 +82,7 @@ internal sealed class PluginConfig
         OverlayKey.Value != KeyCode.F10 && OverlayKey.Value != KeyCode.F11;
 }
 
-[BepInPlugin(PluginGuid, "Combat Assistant", "0.5.2")]
+[BepInPlugin(PluginGuid, "Combat Assistant", "0.5.3")]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "combatassistant.valheim.client";

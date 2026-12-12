@@ -2,7 +2,7 @@
 
 The plugin only runs on game builds whose `assembly_valheim.dll` it has been checked against. On any other build it loads, logs `accepted=False` and does nothing: no patches, no actions.
 
-Checked build: Steam build 26870846, SHA-256 `9B7EEDA2705790B33BB66DD0F092D65EB24F73333B061648A186BD687F534CA4` (see `GameBindings.VerifiedSha256`).
+Checked build: Steam build 27032906, SHA-256 `9D03AE0E9A4C3C891EAB1A2981B8892D43A8C5654F272864276EBBB12D8CC25C` (see `GameBindings.VerifiedSha256`).
 
 ## Checking a new build
 
